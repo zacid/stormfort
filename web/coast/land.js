@@ -16,13 +16,14 @@ export const edge1 = z => 13 + 5 * noise(z * 0.09, 3.3);
 export const edge2 = z => 36 + 9 * noise(z * 0.06, 9.1);
 export const edge3 = z => 62 + 14 * noise(z * 0.05, 5.7);
 const RAMP1 = -27, RAMP2 = -4;
-const ramp1 = z => Math.exp(-(((z - RAMP1) / 5.5) ** 2)), ramp2 = z => Math.exp(-(((z - RAMP2) / 6) ** 2));
+const bump = (z, at, w) => Math.exp(-(((z - at) / w) ** 2));   // the slopes that lead up each cliff; the first of each is the one by the hut
+const ramp1 = z => bump(z, RAMP1, 5.5) + bump(z, 46, 6) + bump(z, -76, 6), ramp2 = z => bump(z, RAMP2, 6) + bump(z, 58, 6.5) + bump(z, -60, 6.5), ramp3 = z => bump(z, 26, 7) + bump(z, -38, 7) + bump(z, 82, 6);
 export function height(x, z) {
   const d = inland(x, z);
   if (d < 0) return Math.max(-7, d * 0.2 - Math.max(0, -d - 14) * 0.15);
   let h = Math.min(d, 11) * 0.12;
-  const w1 = lerp(0.7, 11, ramp1(z)), w2 = lerp(0.7, 13, ramp2(z)), e1 = edge1(z), e2 = edge2(z), e3 = edge3(z);
-  h += 3.4 * smooth(e1 - w1, e1 + w1 * 0.3, d) + 4.6 * smooth(e2 - w2, e2 + w2 * 0.3, d) + 8 * smooth(e3 - 0.7, e3 + 0.3, d);
+  const w1 = lerp(0.7, 11, ramp1(z)), w2 = lerp(0.7, 13, ramp2(z)), w3 = lerp(0.7, 17, ramp3(z)), e1 = edge1(z), e2 = edge2(z), e3 = edge3(z);
+  h += 3.4 * smooth(e1 - w1, e1 + w1 * 0.3, d) + 4.6 * smooth(e2 - w2, e2 + w2 * 0.3, d) + 8 * smooth(e3 - w3, e3 + w3 * 0.3 + 0.1, d);
   return h + (noise(x * 0.16, z * 0.16) - 0.5) * 0.55 * smooth(3, 14, d) + Math.max(0, d - 70) * 0.12 * noise(x * 0.04, z * 0.04);
 }
 // 0..1: how much this spot is trodden path (beach -> ramp -> hut -> second ramp)

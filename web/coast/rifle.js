@@ -3,7 +3,11 @@ import * as T from 'three';
 import { Kit } from './kit.js';
 import { toon } from './toon.js';
 // `stock` shortens everything behind the grip, to suit the arms holding it
-export function makeRifle(stock = .60) {
+const made = new Map();
+export function makeRifle(stock = .60) {                    // shaped once, then shared by everyone
+  if (!made.has(stock)) made.set(stock, shapeRifle(stock)); const o = made.get(stock), g = o.clone(); const kids = o.children.map((c, i) => [c, g.children[i]]), find = x => kids.find(k => k[0] === x)[1]; g.userData = { ...o.userData, tip: find(o.userData.tip), eject: find(o.userData.eject) }; return g;
+}
+function shapeRifle(stock = .60) {
   const k = new Kit(7, .004), wood = '#a4502b', woodL = '#c26a35', steel = '#4a4766', steelD = '#2e2a48', brass = '#f2b13c', teal = '#28a99b';
   const slab = (pts, w, color, x = 0) => { const s = new T.Shape(pts.map(([z, y]) => new T.Vector2(z < -.09 ? -.09 + (z + .09) * (stock * .425 - .09 + .0) / .335 * 1.05 : z, y))), g = new T.ExtrudeGeometry(s, { depth: w, bevelEnabled: true, bevelSize: .007, bevelThickness: .007, bevelSegments: 1 }); g.translate(0, 0, -w / 2); g.rotateY(-Math.PI / 2); k.add(g, color, { p: [x, 0, 0], vary: .02 }); };   // profile drawn as (z, y)
   const hex = (r, l, z, color, y = .085, n = 6) => k.cyl(r, r, l, n, color, { p: [0, y, z], r: [Math.PI / 2, 0, 0], vary: .02 });

@@ -29,6 +29,7 @@ export function makeInk(renderer, samples) {
   const sc = new T.Scene(); sc.add(quad); const oc = new T.Camera();
   return { mat,
     resize() { renderer.getDrawingBufferSize(size); rt.setSize(size.x, size.y); },
+    compile(scene, cam) { renderer.setRenderTarget(rt); renderer.compile(scene, cam); renderer.setRenderTarget(null); },
     render(scene, cam) {
       mat.uniforms.px.value.set(1 / size.x, 1 / size.y); mat.uniforms.nf.value.set(cam.near, cam.far);
       mat.uniforms.ang.value = 2 * Math.tan(cam.fov * Math.PI / 360) / size.y; mat.uniforms.wide.value = Math.max(1, size.y / 900);

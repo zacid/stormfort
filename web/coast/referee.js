@@ -1,0 +1,34 @@
+// The match itself: who is alive, who hit whom, pickups, storm, winner. Runs on one computer only, the host's, and draws nothing.
+import { height, rng, inland } from './land.js';
+import { plan, fighter, FLY, HP, HEAD_DMG, BODY_DMG } from './rules.js';
+import { makeBot } from './bots.js';
+const NAMES = ['Squall', 'Basalt', 'Kelp', 'Ember', 'Marlin', 'Tansy', 'Flint', 'Rook', 'Wren', 'Pike', 'Juno', 'Cobb', 'Dune', 'Fern', 'Cinder', 'Harpoon', 'Brine', 'Otter'];
+export const BASE = 22, DROPS = 10;                        // pickups: fixed places, then a ring of places for what the fallen leave behind
+const FIRST = [[12.6, 3.2], [2.6, -17.6], [-7.4, -17.5], [10.2, -24.5], [-19, -8], [14, -42]];
+export function pickupSpots(seed, solids) { const R = rng(seed ^ 0x5bd1), out = [...FIRST]; for (let i = 0; i < 4000 && out.length < BASE; i++) { const x = -92 + R() * 106, z = -92 + R() * 184; if (inland(x, z) < 4 || Math.abs(height(x + 1, z) - height(x - 1, z)) + Math.abs(height(x, z + 1) - height(x, z - 1)) > 1.2 || out.some(o => Math.hypot(o[0] - x, o[1] - z) < 19) || solids.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 1.2)) continue; out.push([x, z]); } return out.map(([x, z]) => ({ x, z, y: height(x, z), on: true })).concat(Array.from({ length: BASE + DROPS - out.length }, () => ({ x: 0, y: -50, z: 0, on: false }))); }
+export function roster({ seed, bots, mode, humans }) {     // the same list on both computers: people first, then bots
+  const R = rng(seed ^ 0x77), names = [...NAMES].sort(() => R() - .5), duo = mode === 'together' && humans.length > 1; const list = humans.map((h, i) => ({ id: i, name: h.name || 'Ranger', look: h.look, team: duo ? 0 : i, human: true }));
+  for (let i = 0; i < bots; i++) list.push({ id: humans.length + i, name: names[i % names.length], look: 'bot' + Math.floor(R() * 8), team: duo ? 1 + (i >> 1) : humans.length + i, human: false }); return list.map(e => ({ ...e, f: fighter({ id: e.id, fly: FLY.ferry, sh: 50 }) }));
+}
+export function makeReferee(setup, { solids, nav, tell }) {
+  const list = roster(setup), P = plan(setup.seed), R = rng(setup.seed ^ 0x1234), pickups = pickupSpots(setup.seed, solids), history = []; let t = 0, stamp = 0, over = false, drop = 0, lastHurt = 0;
+  const W = { solids, nav, plan: P, list, pickups, R, drank: e => shield(e), shoot: (from, to, hit, head) => { tell('aim', from.id, to.id, hit); if (hit) damage(to, (head ? 18 : 9) * (to.human ? 1 : .6), from, head); } }, bots = list.filter(e => !e.human).map(e => { const b = makeBot(e, W, .15 + R() * .8); e.bot = b; return [e, b]; });
+  const shield = e => { e.f.sh = Math.min(100, e.f.sh + 50); };
+  function damage(e, n, by, head) {
+    const f = e.f; if (!f.alive || over || f.fly === FLY.ferry) return; const a = Math.min(f.sh, n); f.sh -= a; f.hp -= n - a; e.bot?.hurt(by, t); if (by || t - lastHurt > .9 || f.hp <= 0) { if (e.human) tell('hurt', e.id, n, by?.id ?? -1); }
+    if (f.hp > 0) return; f.hp = 0; f.alive = false; f.vf = f.vr = 0; const teams = new Set(list.filter(o => o.f.alive).map(o => o.team)); e.place = teams.size + (teams.has(e.team) ? 0 : 1); if (by) by.outs = (by.outs ?? 0) + 1; tell('down', e.id, by?.id ?? -1, e.place, head ? 1 : 0);
+    if (f.tonics > 0 || e.human || R() < .6) { const i = BASE + drop++ % DROPS, k = pickups[i]; k.x = f.pos.x; k.z = f.pos.z; k.y = Math.max(0, height(k.x, k.z)); k.on = true; tell('drop', i, +k.x.toFixed(2), +k.z.toFixed(2)); }
+    if (teams.size <= 1) { over = true; tell('over', [...teams][0] ?? e.team); }
+  }
+  return { list, plan: P, pickups, history, damage, shield, get t() { return t; }, set t(v) { t = v; }, get over() { return over; }, set stamp(v) { if (v < stamp) history.length = 0; stamp = v; },   // stamp: the same moment on the line's clock
+    get mask() { let m = 0; pickups.forEach((k, i) => { if (k.on) m |= 1 << i; }); return m >>> 0; }, get left() { return list.reduce((n, e) => n + (e.f.alive ? 1 : 0), 0); },
+    // a person's shot, judged on their own screen. Checked here against where the target was at the moment they were looking at.
+    claim(by, id, head, moment, x, y, z) { const e = list[id], b = list[by]; if (!e || !b || !b.f.alive && t - (b.outAt ?? 0) > .5 || e.team === b.team) return false; if (t - (b.shotT ?? -1) < .05 && (b.quick = (b.quick ?? 0) + 1) > 6) return false; if (t - (b.shotT ?? -1) >= .05) b.quick = 0; b.shotT = t; if (moment !== null) { const h = history.reduce((a, c) => !a || Math.abs(c.m - moment) < Math.abs(a.m - moment) ? c : a, null); if (!h || Math.abs(h.m - moment) > 120) return false; const p = h.at, o = id * 3; if (Math.hypot(p[o] - x, p[o + 2] - z) > 1.3 || y < p[o + 1] - .6 || y > p[o + 1] + 2.6) return false; } damage(e, head ? HEAD_DMG : BODY_DMG, b, head); return true; },
+    out(id) { const e = list[id]; if (e?.f.alive) { const f = e.f; f.fly = 0; f.sh = 0; damage(e, 999, null); } },
+    step(dt) {
+      t += dt; if (over) return; const Z = P.zone(t); for (const [e, b] of bots) if (e.f.alive) b.update(dt, t);
+      if (t - lastHurt >= 1) { lastHurt = t; for (const e of list) if (e.f.alive && !e.f.fly && Math.hypot(e.f.pos.x - Z.x, e.f.pos.z - Z.z) > Z.r) damage(e, Z.dmg, null); }
+      for (let i = 0; i < pickups.length; i++) { const k = pickups[i]; if (k.on) for (const e of list) { const f = e.f; if (!f.alive || f.fly || Math.abs(f.pos.x - k.x) > 1.05 || Math.abs(f.pos.z - k.z) > 1.05 || Math.abs(f.pos.y - k.y) > 1.6 || (!e.human && f.tonics >= 4)) continue; k.on = false; if (!e.human) f.tonics++; tell('got', e.id, i); break; } }
+      const at = new Float32Array(list.length * 3); list.forEach((e, i) => { at[i * 3] = e.f.pos.x; at[i * 3 + 1] = e.f.pos.y; at[i * 3 + 2] = e.f.pos.z; }); history.push({ t, m: stamp, at }); while (history[0].t < t - 1.2) history.shift();
+    } };
+}

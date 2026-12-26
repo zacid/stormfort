@@ -17,16 +17,16 @@ export function makeSky(scene) {
   const mat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, uTime: time },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix)*position, 1.); gl_Position.z = gl_Position.w*.99999; }',
     fragmentShader: `uniform vec3 sun; uniform float uTime; varying vec3 d; ${NOISE} ${SKYCOL}
+      vec2 cloud(float az, float y, vec2 toSun){ vec2 p = vec2(az*2.6, y*6.5) + vec2(uTime*.006, 0.), w = vec2(fbm(p*1.3), fbm(p*1.3+7.)); float f = fbm(p + w*1.5); return vec2(f, f - fbm(p + w*1.5 + toSun*.16)); }
       void main(){
         vec3 n = normalize(d); vec3 c = skyBase(n); float az = atan(n.x, -n.z), sd = dot(n, sun);
         // sun: a hard disc in two soft-stepped halos
         c = mix(c, vec3(1.,.62,.20), .55*smoothstep(.965,.968,sd)); c = mix(c, vec3(1.,.74,.32), .6*smoothstep(.985,.9865,sd));
         c = mix(c, vec3(1.,.93,.66)*1.25, smoothstep(.9950,.9954,sd));
         // painted clouds: one noise field cut into four flat tones, lit from the sun's side
-        vec2 p = vec2(az*2.6, n.y*6.5) + vec2(uTime*.006, 0.);
-        vec2 w = vec2(fbm(p*1.3), fbm(p*1.3+7.)); float f = fbm(p + w*1.5);
-        vec2 toSun = normalize(vec2(sin(atan(sun.x,-sun.z)-az)*2.6, (sun.y-n.y)*3.) + 1e-4);
-        float lit = f - fbm(p + w*1.5 + toSun*.16);
+        vec2 toSun = normalize(vec2(sin(atan(sun.x,-sun.z)-az)*2.6, (sun.y-n.y)*3.) + 1e-4), fl = cloud(az, n.y, toSun);
+        if (abs(az) > 2.4) fl = mix(fl, cloud(az - sign(az)*6.283185, n.y, toSun), .5*smoothstep(2.4, 3.14159, abs(az)));   // behind the player the two ends run into each other
+        float f = fl.x, lit = fl.y;
         float cover = f - mix(.50, .60, smoothstep(.05,.0,abs(n.y-.12))) + smoothstep(.0,.35,n.y)*.05 - smoothstep(.45,.8,n.y)*.3;
         cover *= smoothstep(-.01,.05,n.y); float near = smoothstep(.2,.98,sd);
         vec3 dark = mix(vec3(.22,.06,.27), vec3(.62,.13,.18), near), body = mix(vec3(.55,.13,.27), vec3(.95,.30,.14), near), hot = mix(vec3(.90,.30,.26), vec3(1.,.68,.26), near);

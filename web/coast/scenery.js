@@ -8,6 +8,7 @@ function instances(scene, geo, mat, list, { cast = true, receive = true, colors 
   const m = new T.InstancedMesh(geo, mat, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); if (colors) colors.forEach((c, i) => m.setColorAt(i, c));
   m.castShadow = cast; m.receiveShadow = receive; m.frustumCulled = false; scene.add(m); return m;
 }
+const TILE = 26;
 function ground(scene, quality) {
   const n = quality === 'low' ? 236 : 372, step = SIZE / n, R = rng(5), P = [];
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = i * step - SIZE / 2 + (R() - .5) * step * .55, z = j * step - SIZE / 2 + (R() - .5) * step * .55; P.push([x, height(x, z), z]); }
@@ -25,10 +26,12 @@ function ground(scene, quality) {
     pos.push(...a, ...b, ...d); for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = P[j * (n + 1) + i], b = P[j * (n + 1) + i + 1], d = P[(j + 1) * (n + 1) + i], e = P[(j + 1) * (n + 1) + i + 1]; tri(a, d, b); tri(b, d, e); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const m = new T.Mesh(g, toon({ vertexColors: true, ink: .5 })); m.receiveShadow = true; m.castShadow = true; scene.add(m);
+  // in tiles, so that neither the picture nor the shadows draw land that is out of view
+  const tiles = new Map(); for (let i = 0; i < pos.length; i += 9) { const k = Math.floor(pos[i] / TILE) + ',' + Math.floor(pos[i + 2] / TILE); let l = tiles.get(k); if (!l) tiles.set(k, l = []); l.push(i); }
+  const mat = toon({ vertexColors: true, ink: .5 }); for (const l of tiles.values()) { const p = new Float32Array(l.length * 9), q = new Float32Array(l.length * 9); l.forEach((i, n) => { for (let k = 0; k < 9; k++) { p[n * 9 + k] = pos[i + k]; q[n * 9 + k] = col[i + k]; } }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('color', new T.BufferAttribute(q, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, mat); m.receiveShadow = m.castShadow = true; scene.add(m); }
 }
 // Basalt: six-sided columns packed along every cliff, and heaped into stacks out at sea
+export function outcrops() { const R = rng(404), out = []; for (let i = 0; i < 4000 && out.length < 58; i++) { const x = -99 + R() * 115, z = -99 + R() * 198, d = inland(x, z); if (d < 9 || steep(x, z) > .45 || path(x, z) > .05 || Math.hypot(x - 14, z - 5) < 13 || Math.hypot(x + 4, z + 14) < 8 || out.some(o => Math.hypot(o[0] - x, o[1] - z) < 11.5)) continue; out.push([x, z, 3 + Math.floor(R() * 6)]); } return out; }
 function basalt(scene) {
   const R = rng(11), body = [], cap = [], bc = [], cc = [], tone = ['#7b4a5c', '#8c5560', '#6a4058', '#9a6263', '#5c3a55'].map(h => new T.Color(h)), moss = ['#a9b52e', '#93a62d', '#c4bd3a'].map(h => new T.Color(h)), bare = ['#b67a70', '#a56b6a'].map(h => new T.Color(h));
   const put = (x, z, top, r, green, bottom) => {
@@ -44,6 +47,8 @@ function basalt(scene) {
     const t = near[k] > -.45 ? 1 - R() * .06 : near[k] > -.95 ? .55 + R() * .4 : .15 + R() * .45;
     put(x, z, lerp(front, back, t) + (t > .9 ? .08 + R() * .28 : 0), r, t > .85, front - .8);
   }
+  // outcrops: small heaps of columns all over the island, to fight and hide behind
+  for (const [x0, z0, n] of outcrops()) for (let i = 0; i < n; i++) { const a = i * 2.4 + z0, q = .72, ring = i ? 1.32 * q * (1 + (i > 6 ? 1 : 0)) : 0, x = x0 + Math.cos(Math.round(a / 1.0472) * 1.0472) * ring + (R() - .5) * .3, z = z0 + Math.sin(Math.round(a / 1.0472) * 1.0472) * ring + (R() - .5) * .3, h = height(x, z), up = i ? .75 + R() * 1.5 : 1.7 + R() * 1.1; if (path(x, z) > .15) continue; put(x, z, h + up, q, up > 1.5, h - 1.2); solids.push({ x, z, r: q * .92, top: h + up }); }
   const stacks = [[43, -34, 5.5, 13], [50, -40, 3.4, 7], [66, -92, 9, 24], [80, -84, 5, 12], [34, -118, 7, 16], [118, -170, 15, 36], [142, -158, 8, 17], [48, 26, 4, 8], [92, -30, 6, 11], [210, -330, 26, 52], [176, -345, 14, 28], [20, -230, 18, 40], [44, -222, 9, 17]];
   for (const [sx, sz, rad, H] of stacks) {
     const q = Math.max(.75, rad / 7), qx = q * 1.74, qz = q * 1.5, n = Math.ceil(rad / qz) + 1;
@@ -74,6 +79,7 @@ function palmGeometry(seed) {
 }
 function palms(scene, stacks) {
   const spots = [[13.5, -9], [15, -11.5], [4.5, 14], [21.5, 2], [11, -34], [14, -38], [4, 3], [-2, 9], [-3, -34], [-17, -22], [-20, -13], [-15, 6], [-24, 4], [9, -52], [12, -58], [-6, -48], [-32, -20], [-36, 6], [17, 24], [10, 30], [2, -70], [8, -82], [-26, -40], [-12, -62]];
+  { const Q = rng(818); for (let i = 0; i < 3000 && spots.length < 74; i++) { const x = -98 + Q() * 112, z = -98 + Q() * 196; if (inland(x, z) < 5 || steep(x, z) > .5 || path(x, z) > .05 || Math.hypot(x - 14, z - 5) < 14 || spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 9) || solids.some(s => Math.hypot(s.x - x, s.z - z) < 2.2)) continue; spots.push([x, z]); } }
   const R = rng(21), lists = [[], [], []];
   spots.forEach(([x, z], i) => { const s = .85 + R() * .4; if (path(x, z) > .3) x -= 3; lists[i % 3].push(M4(x, height(x, z) - .15, z, R() * 6.28, s)); solids.push({ x, z, r: .38 * s, top: 99 }); });
   for (const [x, z, rad, H] of stacks) if (rad > 5) for (let i = 0; i < 3; i++) lists[i].push(M4(x + (R() - .5) * rad * .5, H * .9, z + (R() - .5) * rad * .5, R() * 6.28, .7 + rad * .05));
@@ -93,7 +99,8 @@ function meadow(scene, quality) {
     if (d < 8.4 || path(x, z) > .25 || steep(x, z) > .7 || noise(x * .16, z * .16 + 30) < .34 + R() * .16) continue;
     list.push(M4(x, height(x, z) - .03, z, R() * 6.28, .6 + R() * .6)); cs.push(tones[Math.floor(noise(x * .2, z * .2 + 60) * 4.4 + R() * .55)] ?? tones[0]);
   }
-  instances(scene, g, toon({ vertexColors: true, side: T.DoubleSide, sway: 1, ink: 0 }), list, { cast: false, colors: cs });
+  const beds = new Map(), mat = toon({ vertexColors: true, side: T.DoubleSide, sway: 1, ink: 0 }); list.forEach((m, i) => { const k = Math.floor(m.elements[12] / 18) + ',' + Math.floor(m.elements[14] / 18); let b = beds.get(k); if (!b) beds.set(k, b = [[], []]); b[0].push(m); b[1].push(cs[i]); });
+  for (const [l, c] of beds.values()) { const m = instances(scene, g, mat, l, { cast: false, colors: c }); m.computeBoundingSphere(); m.frustumCulled = true; }
   // low broad-leaved shrubs break up the edges of the paths and cliffs
   const k = new Kit(9, .03); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, q = new T.BufferGeometry(), L = .62 + k.r() * .3, p = [[0, 0, 0], [L * .45, .30, .17], [L, .20 + k.r() * .2, 0], [0, 0, 0], [L, .26, 0], [L * .45, .30, -.17]]; q.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); q.computeVertexNormals(); k.add(q, ['#4c7f3e', '#639440', '#3d6d43'][i % 3], { r: [0, a, .12], rough: 0, sway: x => x * .12 }); }
   const sh = []; for (let i = 0; i < 900 && sh.length < 170; i++) { const x = -18 + (R() - .5) * 70, z = -18 + (R() - .5) * 90, d = inland(x, z); if (d < 9 || steep(x, z) > .6 || path(x, z) > .1) continue; const pe = path(x + 1.4, z) + path(x - 1.4, z) + path(x, z + 1.4); if (pe < .2 && R() > .3) continue; sh.push(M4(x, height(x, z), z, R() * 6, .7 + R() * .9)); }

@@ -10,7 +10,7 @@ function soften(g, limit) {
   n.array.set(out);
 }
 export class Kit {
-  constructor(seed = 1, rough = 0.03) { this.r = rng(seed); this.rough = rough; this.parts = []; this.base = new T.Matrix4(); }
+  constructor(seed = 1, rough = 0.03, tag = null) { this.tag = tag; this.r = rng(seed); this.rough = rough; this.parts = []; this.base = new T.Matrix4(); }
   at(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) { this.base = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')), new T.Vector3(1, 1, 1)); return this; }
   add(geo, color, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], rough = this.rough, vary = .07, sway = null, smooth = 0 } = {}) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone(); g.deleteAttribute('uv');
@@ -26,7 +26,7 @@ export class Kit {
     g.computeVertexNormals(); if (smooth) soften(g, Math.cos(smooth));
     const c = new T.Color(color), k = 1 + (R() - .5) * 2 * vary; c.multiplyScalar(k);
     const col = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) c.toArray(col, i * 3);
-    g.setAttribute('color', new T.BufferAttribute(col, 3)); this.parts.push(g); return this;
+    g.setAttribute('color', new T.BufferAttribute(col, 3)); if (this.tag) g.setAttribute('tag', new T.BufferAttribute(new Uint8Array(a.count).fill(this.tag(color)), 1)); this.parts.push(g); return this;
   }
   box(w, h, d, color, o) { return this.add(new T.BoxGeometry(w, h, d), color, o); }
   cyl(a, b, h, n, color, o) { return this.add(new T.CylinderGeometry(a, b, h, n), color, o); }

@@ -11,10 +11,12 @@ const keep = { get: k => { try { return sessionStorage.getItem(k); } catch { ret
 const tabId = keep.get('sf-id') ?? random(20); keep.set('sf-id', tabId);
 
 // one open connection to the other browser: messages, heartbeat, and how good the line is
+let slow = null; { const k = new URLSearchParams(location.search).get('lag'); if (k) import('./lag.js').then(m => { if (m.LINES[k]) slow = seed => m.line(m.LINES[k], seed); }); }
 function makeWire(conn, { onMessage, onClose, onQuality }) {
   const pc = conn.peerConnection, sent = new Map(), times = []; let n = 0, lost = 0, answered = 0, heard = performance.now(), began = 0, route = null, over = false, ticks = 0;
-  const fast = pc.createDataChannel('fast', { negotiated: true, id: 200, ordered: false, maxRetransmits: 0 });
-  fast.onmessage = e => { heard = performance.now(); let m; try { m = JSON.parse(e.data); } catch { return; } if (m?.p !== undefined && fast.readyState === 'open') fast.send(JSON.stringify({ q: m.p })); const t = sent.get(m?.q); if (t !== undefined) { sent.delete(m.q); began ||= heard; answered++; times.push(heard - t); if (times.length > 200) times.shift(); } };
+  const fast = pc.createDataChannel('fast', { negotiated: true, id: 200, ordered: false, maxRetransmits: 0 }); fast.binaryType = 'arraybuffer'; let raw = null, path = null;
+  const push = b => { if (fast.readyState !== 'open' || fast.bufferedAmount > 40000) return; if (!slow) return fast.send(b); path ??= slow(Math.random() * 1e6 | 0); const now = performance.now(), at = path(now); if (at !== null) setTimeout(() => { if (fast.readyState === 'open') fast.send(b); }, at - now); };
+  fast.onmessage = e => { heard = performance.now(); if (typeof e.data !== 'string') { raw?.(e.data); return; } let m; try { m = JSON.parse(e.data); } catch { return; } if (m?.p !== undefined ) push(JSON.stringify({ q: m.p })); const t = sent.get(m?.q); if (t !== undefined) { sent.delete(m.q); began ||= heard; answered++; times.push(heard - t); if (times.length > 200) times.shift(); } };
   conn.on('data', d => { heard = performance.now(); if (typeof d !== 'string' || d.length > 2000) return; let m; try { m = JSON.parse(d); } catch { return; } onMessage(m); });
   const end = why => { if (over) return; over = true; clearInterval(timer); conn.close(); onClose(why); }; conn.on('close', () => end()); conn.on('error', () => end());
   async function look() {                                  // which way the line runs: straight, inside one network, or through a relay
@@ -22,11 +24,11 @@ function makeWire(conn, { onMessage, onClose, onQuality }) {
     pair ??= [...all.values()].find(s => s.type === 'candidate-pair' && s.state === 'succeeded' && (s.selected || s.nominated)); const a = all.get(pair?.localCandidateId)?.candidateType, b = all.get(pair?.remoteCandidateId)?.candidateType; if (a && b) route = a === 'relay' || b === 'relay' ? 'relay' : a === 'host' && b === 'host' ? 'home' : 'direct';
   }
   const timer = setInterval(() => {
-    const now = performance.now(); if (now - heard > 12000) return end(); if (fast.readyState === 'open') { sent.set(n, now); fast.send(JSON.stringify({ p: n++ })); }
+    const now = performance.now(); if (now - heard > 12000) return end(); if (fast.readyState === 'open') { sent.set(n, now); push(JSON.stringify({ p: n++ })); }
     for (const [k, t] of sent) if (now - t > 2000) { sent.delete(k); if (began) lost++; }
     if (++ticks % 10 === 0) { if (ticks % 50 === 10) look().catch(() => {}); if (times.length > 4) { const s = [...times].sort((a, b) => a - b); onQuality({ route, ms: s[s.length >> 1], worst: s[Math.floor(s.length * .95)], lost: lost / (lost + answered) * 100, secs: (now - began) / 1000 }); } }
   }, 100);
-  return { send: m => { if (conn.open) conn.send(JSON.stringify(m)); }, end };
+  return { send: m => { if (conn.open) conn.send(JSON.stringify(m)); }, end, raw: { send: push, set onData(f) { raw = f; } } };
 }
 // why a line could not be made: how many ways in each side offered. Counts only, never addresses.
 async function explain(pc) { const c = { 'local-candidate': {}, 'remote-candidate': {} }; try { (await pc.getStats()).forEach(s => { if (c[s.type]) c[s.type][s.candidateType] = (c[s.type][s.candidateType] ?? 0) + 1; }); } catch {} const f = o => ['host', 'srflx', 'prflx', 'relay'].map(k => `${k} ${o[k] ?? 0}`).join(', '); return `state ${pc?.iceConnectionState}; mine: ${f(c['local-candidate'])}; theirs: ${f(c['remote-candidate'])}`; }
@@ -44,7 +46,7 @@ export function makeNet({ offline, hello, onMessage, onState }) {
   }
   // ---- hosting: the room lives here, and this player is its first client
   function host() {
-    stop(); const r = run, code = keep.get('sf-code') ?? random(6); keep.set('sf-code', code); room = makeRoom(); me = { send: m => queueMicrotask(() => r === run && onMessage(m)), close() {} }; set({ role: 'host', code, link: offline ? 'off' : 'wait', why: '' }); room.receive(me, join()); if (offline) return; tries = 0; reach();
+    stop(); const r = run, code = keep.get('sf-code') ?? random(6); keep.set('sf-code', code); room = makeRoom(); me = { host: true, send: m => queueMicrotask(() => r === run && onMessage(m)), close() {} }; set({ role: 'host', code, link: offline ? 'off' : 'wait', why: '' }); room.receive(me, join()); if (offline) return; tries = 0; reach();
     function reach() { open(PREFIX + code, p => { tries = 0; set({ link: 'open' }); p.off('connection'); p.on('connection', guest); }, type => {
       if (type === 'unavailable-id' && ++tries > 4) { keep.set('sf-code', random(6)); return host(); }   // someone else holds this code
       if (['peer-unavailable', 'webrtc'].includes(type) || wire) return; if (type === 'browser-incompatible') return set({ link: 'old-browser' });
@@ -68,5 +70,5 @@ export function makeNet({ offline, hello, onMessage, onState }) {
   const follow2 = (code, was) => { follow(code); if (state.link === 'looking' && was !== 'lost') set({ link: was }); };   // keep the last message up while trying again
   const start = () => { const code = cleanCode(location.hash.slice(1)); if (code.length === 6 && !offline) follow(code); else host(); };
   addEventListener('hashchange', start); addEventListener('pagehide', () => { wire?.end('stop'); peer?.destroy(); });
-  return { state, start, send: m => { if (room) room.receive(me, m); else wire?.send(m); }, get invite() { return location.origin + location.pathname + '#' + state.code; } };
+  return { state, start, drop() { wire?.end('test'); }, get wire() { return wire?.raw ?? null; }, send: m => { if (room) room.receive(me, m); else wire?.send(m); }, get invite() { return location.origin + location.pathname + '#' + state.code; } };
 }

@@ -1,28 +1,46 @@
 // The ranger, drawn like the island: a chunky cartoon hero in a few big clean shapes.
 // Every part is one solid described by a formula. Built once, joined into two skinned meshes on a small set of bones.
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit } from './kit.js';
 import { ell, blk, cap, mix, cut, both, sym, off, bump, at, bell, mesh, strap, decal, ring, settle, clump } from './sculpt.js';
 export const THIGH = .395, SHIN = .365, ANKLE = .095, UP = .305, LOW = .275, EYE = .158;
+export const LOOK = { coat: '#1fa3a6', trim: '#ffe9c4', scarf: '#ff5a3c', trousers: '#4a3b6e', leather: '#9a5732', dark: '#33254d', brass: '#ffbe3d', skin: '#f0a878', hair: '#9c3a2a', streak: '#fff3dc', eye: '#19a9ad', glow: '#6fe3d3', canvas: '#d6a761' };
 const { sin, cos, abs, max, min, PI, atan2, hypot } = Math, ease = (a, b, v) => { const t = max(0, min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const slab = (pts, d, b = .003) => { const g = new T.ExtrudeGeometry(new T.Shape(pts.map(p => new T.Vector2(...p))), { depth: d, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1 }); g.translate(0, 0, -d / 2); return g; };
-const BOLT = [[.012, .046], [-.030, -.006], [-.006, -.006], [-.014, -.048], [.030, .008], [.006, .008]], HEX = r => ring(r, r, 6), shade = (c, k) => '#' + new T.Color(c).multiplyScalar(k).getHexString(), tri = v => abs(((v / PI / 2) % 1 + 1) % 1 * 2 - 1) * 2 - 1;
+const BOLT = [[.012, .046], [-.030, -.006], [-.006, -.006], [-.014, -.048], [.030, .008], [.006, .008]], HEX = r => ring(r, r, 6), tri = v => abs(((v / PI / 2) % 1 + 1) % 1 * 2 - 1) * 2 - 1;
 // Head proportions: the finished head is reshaped as one piece (skin, hair, ears and features together), never resculpted.
 // wide = width, jaw = narrowing towards the chin (below 0 keeps it square), rise = longer lower face, hair = how far the sides of the hair stick out, size = whole head
 const F = { wide: .90, jaw: -.07, rise: .018, hair: .60, size: .965 };
-export function makeBody(root, C, mat, soft, fine = 1) {
+// The body is sculpted once per level of detail in the base colours. Every corner remembers which colour of the
+// outfit it was painted with, so another outfit is a quick repaint, and all rangers in the same one share it.
+const forms = new Map(), painted = new Map();
+export function form(fine) { if (!forms.has(fine)) forms.set(fine, sculptBody(fine)); return forms.get(fine); }
+export function paint(look, fine) {
+  const C = { ...LOOK, ...look }, key = fine + '|' + Object.values(C).join(); if (painted.has(key)) return painted.get(key);
+  const f = form(fine), a = new T.Color(), b = new T.Color(), ratio = f.tags.map(({ key, from }) => { if (!key) return null; a.set(LOOK[key]); b.set(C[key]); return [b.r / Math.max(a.r, 1e-4), b.g / Math.max(a.g, 1e-4), b.b / Math.max(a.b, 1e-4)]; });
+  const out = f.geometries.map(g => { const n = new T.BufferGeometry(); for (const k in g.attributes) if (k !== 'color' && k !== 'tag') n.setAttribute(k, g.attributes[k]); n.setIndex(g.index); const src = g.attributes.color.array, tag = g.attributes.tag.array, col = new Float32Array(src.length); for (let i = 0; i < tag.length; i++) { const q = ratio[tag[i]]; for (let j = 0; j < 3; j++) col[i * 3 + j] = src[i * 3 + j] * (q ? q[j] : 1); } n.setAttribute('color', new T.BufferAttribute(col, 3)); return n; });
+  painted.set(key, out); return out;
+}
+// one ranger's own bones and meshes on the shared body. detail(i) swaps the level: 0 is the finest
+export function makeBody(root, look, mat, soft, levels = [1]) {
+  const f = form(levels[0]), bones = f.inv.map(() => { const b = new T.Bone(); root.add(b); return b; }), pick = o => typeof o === 'number' ? bones[o] : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, pick(v)])), skel = new T.Skeleton(bones, f.inv);
+  const meshes = paint(look, levels[0]).map((g, i) => { const m = new T.SkinnedMesh(g, i ? soft : mat); m.bind(skel, new T.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); return m; }); let now = 0;
+  return { ...pick(f.rig), meshes, face: f.face, detail(i) { i = Math.min(i, levels.length - 1); if (i === now) return; now = i; paint(look, levels[i]).forEach((g, k) => meshes[k].geometry = g); }, get level() { return now; } };
+}
+function sculptBody(fine) {
+  const root = new T.Group(), C = LOOK, tags = [{ key: null }], known = new Map(Object.entries(LOOK).map(([k, v]) => { tags.push({ key: k }); return [v, tags.length - 1]; })), tagOf = c => known.get(c) ?? 0, shade = (c, k) => { const h = '#' + new T.Color(c).multiplyScalar(k).getHexString(); if (known.has(c) && !known.has(h)) known.set(h, known.get(c)); return h; };
   const up = y => y + F.rise * ease(.03, .145, y);
   const headWarp = (x, y, z) => { const a = abs(x), k = max(ease(.185, .235, y), ease(.045, .080, -z)), over = max(0, a - .100); return [Math.sign(x) * (a - over * k * (1 - F.hair)) * F.wide * (1 - F.jaw * (1 - ease(.045, .150, y))), up(y)]; };
   const eyeWarp = (x, y) => { const c = Math.sign(x) * .0465, k = (1 + F.wide) / 2; return [c * F.wide + (x - c) * k, y]; };
   const warp = (g, w) => { const P = g.attributes.position, N = g.attributes.normal, e = .0005; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), [X, Y] = w(x, y, z), s = x < 0 ? -1 : 1, sx = abs(w(x + s * e, y, z)[0] - X) / e || 1, sy = (w(x, y + e, z)[1] - Y) / e || 1; let a = N.getX(i) / sx, b = N.getY(i) / sy, c = N.getZ(i); const l = hypot(a, b, c) || 1; P.setXY(i, X, Y); N.setXYZ(i, a / l, b / l, c / l); } };
   const bones = [], inv = [], bone = (y = 0, z = 0) => { const b = new T.Bone(); bones.push(b); inv.push(new T.Matrix4().makeTranslation(0, y, z)); root.add(b); b.userData.i = bones.length - 1; return b; }, lists = [[], []];
-  const put = (g, b0, m = 1, b1 = b0, w = () => 0) => { if (b0 === head) warp(g, headWarp); if (b0 === eyes || b0 === lids) warp(g, eyeWarp); for (const n of ['sway', 'uv']) g.deleteAttribute(n); const c = g.attributes.position.count, si = new Uint16Array(c * 4), sw = new Float32Array(c * 4); for (let i = 0; i < c; i++) { const t = w(g.attributes.position.getY(i)); si[i * 4] = b0.userData.i; si[i * 4 + 1] = b1.userData.i; sw[i * 4] = 1 - t; sw[i * 4 + 1] = t; } g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); lists[m].push(g.index ? g.toNonIndexed() : g); };
+  const put = (g, b0, m = 1, b1 = b0, w = () => 0) => { if (b0 === head) warp(g, headWarp); if (b0 === eyes || b0 === lids) warp(g, eyeWarp); for (const n of ['sway', 'uv']) g.deleteAttribute(n); const c = g.attributes.position.count, si = new Uint16Array(c * 4), sw = new Float32Array(c * 4); for (let i = 0; i < c; i++) { const t = w(g.attributes.position.getY(i)); si[i * 4] = b0.userData.i; si[i * 4 + 1] = b1.userData.i; sw[i * 4] = 1 - t; sw[i * 4 + 1] = t; } g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); lists[m].push(g.index ? g : mergeVertices(g, 1e-6)); };
   // a solid, meshed; hollows are painted a little deeper. `tint` repaints by place, `norm` lets a face be lit like a smooth egg
   const DEEP = new T.Color('#6a2c4a'), clay = (f, lo, hi, color, c = .012, { near, tint, norm, deep = .55 } = {}) => { const g = mesh(f, lo, hi, c / fine), P = g.attributes.position, N = g.attributes.normal, n = P.count, base = new T.Color(color), k = new T.Color(), d = new T.Color(), col = new Float32Array(n * 3), all = near ? (x, y, z) => min(f(x, y, z), near(x, y, z)) : f;
     for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = N.getX(i), b = N.getY(i), e = N.getZ(i); let ao = 0; for (const r of [.012, .030]) ao += .5 * max(0, min(1, all(x + a * r, y + b * r, z + e * r) / r)); k.copy(base); if (tint) tint(k, x, y, z); d.copy(k).multiply(DEEP); k.lerp(d, min(1, max(0, .86 - ao) * 1.4) * deep); k.toArray(col, i * 3); if (norm) N.setXYZ(i, ...norm(x, y, z, a, b, e)); }
-    g.setAttribute('color', new T.BufferAttribute(col, 3)); return g; };
-  const kit = (b, f, m = 0, b1, w) => { const k = new Kit(17, .0006); f(k); put(k.geometry(), b, m, b1, w); }, lay = { rough: 0, vary: 0, smooth: .9 }, flat = { rough: 0, vary: 0 }, leather2 = shade(C.leather, .58), coat2 = shade(C.coat, .55);
+    g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setAttribute('tag', new T.BufferAttribute(new Uint8Array(n).fill(tagOf(color)), 1)); return g; };
+  const kit = (b, f, m = 0, b1, w) => { const k = new Kit(17, .0006, tagOf); f(k); put(k.geometry(), b, m, b1, w); }, lay = { rough: 0, vary: 0, smooth: .9 }, flat = { rough: 0, vary: 0 }, leather2 = shade(C.leather, .58), coat2 = shade(C.coat, .55);
   const hips = bone(), chest = bone(), head = bone(), eyes = bone(), lids = bone(), guard = bone();
 
   // ---- head: one rounded block, wide at the brow, a firm soft-cornered jaw. The features are drawn on it.
@@ -83,6 +101,6 @@ export function makeBody(root, C, mat, soft, fine = 1) {
   const upper = cut(.006, mix(.040, cap([0, .06, -.004], [0, -.02, -.004], .066, .068), cap([0, -.030, -.040], [0, -.038, .080], .064, .056), blk(0, -.036, .112, .072, .056, .090, 2.4)), (x, y) => y + .058), sole = (x, y, z) => { const h = max(0, min(1, (z + .045) / .180)), d = hypot(x, z + .045 - h * .180) - (.069 + .010 * h); return max(d, abs(y + .072) - .023, z > -.018 && z < .014 ? -.080 - y : -1); };
   const LG = [clay(pant, [-.13, -.64, -.14], [.13, .09, .14], C.trousers, .0135), clay(shaft, [-.11, -.80, -.12], [.11, -.48, .12], C.leather, .0125), clay(roll, [-.12, -.56, -.13], [.12, -.47, .12], C.trim, .0100)], FG = [clay(upper, [-.11, -.10, -.15], [.11, .14, .24], C.leather, .0105), clay(both(.003, off(upper, .006), (x, y, z) => max(.118 - z + abs(x) * .35, -.060 - y)), [-.11, -.10, .05], [.11, .06, .25], leather2, .0095), clay(sole, [-.11, -.115, -.15], [.11, -.03, .25], C.dark, .0095)];
   for (const n of ['r', 'l']) { const thigh = bone(), shin = bone(THIGH), foot = bone(); legs[n] = { thigh, shin, foot }; put(LG[0].clone(), thigh, 1, shin, wL); put(LG[1].clone(), shin); put(LG[2].clone(), shin); for (const g of FG) put(g.clone(), foot); }
-  const skel = new T.Skeleton(bones, inv), meshes = lists.map((l, i) => { const m = new T.SkinnedMesh(mergeGeometries(l), i ? soft : mat); m.bindMode = 'detached'; m.bind(skel, new T.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); return m; });
-  return { hips, chest, head, eyes, lids, guard, arms, legs, meshes, face: { size: F.size, eye: up(EYE), mouth: up(.080) } };
+  const id = o => o.isBone ? o.userData.i : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, id(v)]));
+  return { inv, tags, geometries: lists.map(l => mergeGeometries(l)), rig: id({ hips, chest, head, eyes, lids, guard, arms, legs }), face: { size: F.size, eye: up(EYE), mouth: up(.080) } };
 }
