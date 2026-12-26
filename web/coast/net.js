@@ -3,7 +3,8 @@
 // Two channels: a reliable one for the lobby, and a fast one that never resends, for positions later. The fast one is measured all the time.
 import { makeRoom, VERSION } from './room.js';
 const PREFIX = 'stormfort-game-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LONG = 18000;
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
+// address finders only: PeerJS's own free relays are gone (checked Dec 2026), so there is no relay to fall back on yet
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 export const cleanCode = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const random = n => Array.from(crypto.getRandomValues(new Uint32Array(n)), v => LETTERS[v % LETTERS.length]).join('');
 const keep = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
