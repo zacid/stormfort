@@ -1,8 +1,8 @@
 // What every player and bot obeys, on whichever computer it runs: walking, falling, gliding, the ferry's route and the storm circle.
 // Plain numbers only (no drawing), so the same code also runs in the network laboratory.
 import { height, inland, clamp, lerp, rng } from './land.js';
-export const MAG = 24, RELOAD = 1.35, GAP = .115, HP = 100, REACH = 104, HEAD_DMG = 34, BODY_DMG = 17, FLY = { no: 0, ferry: 1, dive: 2, glide: 3 };
-export const fighter = o => ({ pos: { x: 0, y: 0, z: 0 }, vy: 0, yaw: 0, pitch: 0, vf: 0, vr: 0, air: false, crouch: false, sprint: false, fly: 0, hp: HP, sh: 0, alive: true, item: 'gun', reload: 0, drink: 0, tonics: 1, shots: 0, zoom: 0, ...o });
+export const HP = 100, REACH = 104, FLY = { no: 0, ferry: 1, dive: 2, glide: 3 };
+export const fighter = o => ({ pos: { x: 0, y: 0, z: 0 }, vy: 0, yaw: 0, pitch: 0, vf: 0, vr: 0, air: false, crouch: false, sprint: false, fly: 0, hp: HP, sh: 0, alive: true, item: 'gun', k: 0, tier: 0, reload: 0, drink: 0, tonics: 1, shots: 0, zoom: 0, ...o });
 const ease = (r, dt) => 1 - Math.exp(-dt * r);
 // i = { f, r, sprint, crouch, jump, slow }. Returns what happened, for sound and dust: 'jump' | 'land' | 'open' | ''
 export function move(P, i, dt, solids) {
