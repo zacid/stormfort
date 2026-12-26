@@ -1,0 +1,19 @@
+// A plain backdrop for looking the ranger over: drag to turn, wheel to come closer.
+import * as T from 'three';
+import { time, toon } from './toon.js';
+import { makeInk } from './ink.js';
+import { makeRanger, LOOKS } from './ranger.js';
+import { clamp, lerp } from './land.js';
+const query = new URLSearchParams(location.search), names = (query.get('looks') ?? 'teal,gold').split(',');
+const renderer = new T.WebGLRenderer({ antialias: false }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; document.body.prepend(renderer.domElement);
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, innerWidth / innerHeight, .1, 60), ink = makeInk(renderer, 4); scene.background = new T.Color('#b8506a'); scene.add(new T.HemisphereLight('#b79ae0', '#8a5a78', 2.1)); const sun = new T.DirectionalLight('#ffd2a0', 2.75); sun.position.set(2.2, 4.2, 4.0); sun.castShadow = true; sun.shadow.mapSize.setScalar(2048); Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 2.6, bottom: -1.5, near: .5, far: 12 }); sun.shadow.normalBias = .02; sun.shadow.bias = -.0004; scene.add(sun);
+const floor = new T.Mesh(new T.CylinderGeometry(1.25 + (names.length - 1) * .62, 1.35 + (names.length - 1) * .62, .12, 6), toon({ color: '#6a3a5e' })); floor.position.y = -.06; floor.receiveShadow = true; scene.add(floor);
+const t0 = performance.now(), crew = names.map(n => makeRanger(scene, LOOKS[n])), hero = crew[0], built = performance.now() - t0, S = { pos: new T.Vector3(), yaw: 0, pitch: .02, vf: 0, vr: 0, sprint: false, crouch: false, air: false, reload: 0, item: 'gun', drink: 0, tonics: 2 }, view = { a: .5, h: 1.25, d: 4.6, t: .98 }; let pose = 'Stand', clock = 0, frozen = false;
+const POSES = { Stand: {}, Walk: { vf: 2 }, Run: { vf: 4.4 }, Sprint: { vf: 6.8, sprint: true }, Strafe: { vr: 4 }, Crouch: { crouch: true }, Jump: { air: true, vf: 4 }, Drink: { item: 'tonic' } };
+const set = p => { pose = p; Object.assign(S, { vf: 0, vr: 0, sprint: false, crouch: false, air: false, item: 'gun', drink: 0 }, POSES[p]); clock = 0; document.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === p)); };
+for (const p in POSES) { const b = document.createElement('button'); b.textContent = p; b.onclick = () => set(p); document.querySelector('nav').append(b); }
+const step = dt => { time.value += dt; clock += dt; if (pose === 'Drink') S.drink = clamp((clock % 3.4 - .8) / 2.1) % 1; crew.forEach((h, i) => h.update(dt, { ...S, pos: new T.Vector3((i - (crew.length - 1) / 2) * 1.15, 0, 0) })); }, draw = () => { cam.position.set(Math.sin(view.a) * view.d, view.h, Math.cos(view.a) * view.d); cam.lookAt(0, view.t, 0); ink.render(scene, cam); };
+let last = 0; const loop = n => { requestAnimationFrame(loop); if (frozen) return; const dt = Math.min(.05, (n - last) / 1000 || 0); last = n; step(dt); draw(); }; requestAnimationFrame(loop);
+let drag = null; addEventListener('pointerdown', e => { if (e.target.tagName !== 'BUTTON') drag = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => drag = null); addEventListener('pointermove', e => { if (!drag) return; view.a -= (e.clientX - drag[0]) * .008; view.h = clamp(view.h + (e.clientY - drag[1]) * .008, .1, 3.2); drag = [e.clientX, e.clientY]; });
+addEventListener('wheel', e => { view.d = clamp(view.d * Math.exp(e.deltaY * .001), 1.1, 6); view.t = lerp(1.62, .98, clamp((view.d - 1.2) / 2.6)); }, { passive: true }); addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ink.resize(); });
+set('Stand'); window.studio = { S, view, set, step, draw, hero, cam, built, freeze() { frozen = true; } };

@@ -1,0 +1,8 @@
+node_modules/
+# working material that stays on our own machine
+assets-in/
+art/
+locked/
+shots/
+tools/
+PLAN.md

@@ -1,0 +1,17 @@
+// All sound is synthesised here; nothing is loaded.
+let ac, out, noiseBuf;
+export function wake() {
+  if (ac) { ac.resume(); return; } ac = new AudioContext(); out = ac.createDynamicsCompressor(); const g = ac.createGain(); g.gain.value = .55; out.connect(g).connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (const [f, v, r] of [[420, .10, .11], [900, .045, .17], [180, .09, .05]]) { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; const a = ac.createGain(); a.gain.value = v; const o = ac.createOscillator(), og = ac.createGain(); o.frequency.value = r; og.gain.value = v * .75; o.connect(og).connect(a.gain); s.connect(b).connect(a).connect(out); s.start(0, Math.random()); o.start(); }
+}
+function burst(type, f0, f1, len, vol, q = .8, when = 0) { if (!ac) return; const t = ac.currentTime + when, s = ac.createBufferSource(); s.buffer = noiseBuf; const b = ac.createBiquadFilter(); b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + len); const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + len); }
+function tone(type, f0, f1, len, vol, when = 0) { if (!ac) return; const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len); }
+export const play = {
+  tick() { tone('triangle', 520, 520, .09, .35); }, go() { [523, 784, 1047].forEach((f, i) => tone('triangle', f, f, .22, .4, i * .07)); burst('lowpass', 400, 60, .7, .5); },
+  shot() { const k = .94 + Math.random() * .12; burst('highpass', 2600, 1200, .05, .7); burst('lowpass', 3200 * k, 240, .20, .95); tone('triangle', 190 * k, 44, .15, .9); burst('bandpass', 700, 260, .55, .16, .6, .04); },
+  gulp() { tone('sine', 210, 95, .11, .5); burst('bandpass', 500, 260, .08, .22, 3); }, cork() { tone('sine', 420, 980, .05, .4); burst('highpass', 1800, 900, .05, .3); }, shield() { [523, 784, 1047].forEach((f, i) => tone('triangle', f, f * 1.01, .32, .22, i * .06)); burst('highpass', 3000, 7000, .35, .10); }, pick() { tone('triangle', 700, 1100, .09, .25); tone('triangle', 1100, 1400, .1, .2, .07); }, zap() { burst('highpass', 5000, 900, .16, .5); tone('sawtooth', 900, 90, .14, .22); }, no() { tone('square', 200, 160, .09, .14); },
+  dry() { tone('square', 900, 500, .03, .12); }, hit() { tone('square', 1250, 900, .05, .13); }, down() { tone('triangle', 660, 660, .09, .3); tone('triangle', 990, 990, .16, .3, .08); },
+  reload() { for (const [w, f] of [[.12, 1500], [.62, 900], [.98, 1900], [1.08, 1300]]) { burst('bandpass', f, f * .6, .06, .5, 3, w); tone('square', f * .3, f * .15, .035, .10, w); } },
+  step(wet) { burst('bandpass', wet ? 1100 : 480, wet ? 500 : 200, .09, wet ? .22 : .16, 1); }, jump() { burst('bandpass', 300, 700, .12, .15); }, land() { burst('lowpass', 500, 90, .16, .5); }, swap() { burst('bandpass', 1300, 700, .07, .3, 2); }
+};

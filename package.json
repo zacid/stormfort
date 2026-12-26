@@ -1,0 +1,1 @@
+{"name":"stormfort","private":true,"type":"module","scripts":{"start":"node server.mjs"},"devDependencies":{"peer":"^1.0.2"}}
