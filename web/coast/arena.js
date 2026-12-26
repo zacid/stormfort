@@ -11,7 +11,6 @@ import { makeReferee, roster, pickupSpots } from './referee.js';
 import { plan } from './rules.js';
 import { Link } from './sync.js';
 import { makeRanger, outfit, LOOKS, BOTS } from './ranger.js';
-import { form } from './body.js';
 import { makeFerry, makeCurtain } from './craft.js';
 import { play, wind } from './sound.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), $ = s => document.querySelector(s);
@@ -69,7 +68,7 @@ export function makeArena({ scene, cam, solids, nav, fx, pickups, chests, levels
 
   // Everything a match shows for the first time is shaped and sent to the graphics card while the page loads, so nothing stutters later.
   function warm(draw) {
-    levels.forEach(form); allGuns(); const all = [...BOTS.map((_, i) => 'bot' + i), ...Object.keys(LOOKS)].map((look, i) => [look, take(look).ready(), i]), d = cam.getWorldDirection(V()), s = { pos: V(), yaw: 0, pitch: 0, vf: 0, vr: 0, fly: 3, item: 'gun', drink: 0, reload: 0, tonics: 1, zoom: 0 };
+    allGuns(); const all = [...BOTS.map((_, i) => 'bot' + i), ...Object.keys(LOOKS)].map((look, i) => [look, take(look).ready(), i]), d = cam.getWorldDirection(V()), s = { pos: V(), yaw: 0, pitch: 0, vf: 0, vr: 0, fly: 3, item: 'gun', drink: 0, reload: 0, tonics: 1, zoom: 0 };
     ferry.group.visible = true; ferry.group.position.copy(cam.position).addScaledVector(d, 14); curtain.set({ x: cam.position.x, z: cam.position.z, r: 20 });
     for (let l = 0; l < levels.length; l++) { for (const [, r, i] of all) { s.pos.copy(cam.position).addScaledVector(d, 6); s.pos.x += i * .1; r.root.visible = true; r.body.detail(l); r.update(.016, s); } draw(); }
     for (const [look, r] of all) { r.body.detail(0); give(look, r); } ferry.group.visible = false; curtain.set(null);

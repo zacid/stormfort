@@ -1,0 +1,33 @@
+// The hero: a generated model, cleaned and rigged by us (tools/rig), moved by the same bones and the same code as before (ranger.js).
+// Every bone is placed in the world each frame, so all the model has to say is where its joints were when it stood still.
+import * as T from 'three';
+import { sculpted } from './toon.js';
+const V = a => new T.Vector3(...a), at = f => new URL('./hero/' + f, import.meta.url), M = J_ => new T.Matrix4().makeBasis(...J_), up = new T.Vector3(0, 1, 0);
+const picture = async (f, color) => { const t = await new T.TextureLoader().loadAsync(at(f).href); if (color) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+const [meta, bin, map, mask] = await Promise.all([fetch(at('hero.json')).then(r => r.json()), fetch(at('hero.bin')).then(r => r.arrayBuffer()), picture('colour.webp', true), picture('mask.webp')]);
+const J = meta.joints, { yaw } = J, len = (a, b) => V(a).distanceTo(V(b)), mean = (a, b) => (a + b) / 2;
+export const LOOK = { coat: '#15797c', scarf: '#f0502c', trousers: '#46385f', hair: '#a8481c', trim: '#ffe9c4', leather: '#9a5732', dark: '#33254d', brass: '#ffbe3d', skin: '#f0a878', streak: '#fff3dc', eye: '#19a9ad', iris: '#2f8f6a', glow: '#6fe3d3', canvas: '#d6a761' };
+// joints seen from the chest or the hips, evened out left and right
+const flat = (p, o, a) => V(p).sub(V(o)).applyAxisAngle(up, -a), sh = ['r', 'l'].map(s => flat(J[s].shoulder, J.chest, yaw.chest)), hp = ['r', 'l'].map(s => flat(J[s].hip, J.hips, yaw.hips));
+const STRETCH = J.stretch ?? [1.08, 1.12];
+export const UP = mean(len(J.r.shoulder, J.r.elbow), len(J.l.shoulder, J.l.elbow)) * STRETCH[0], LOW = mean(len(J.r.elbow, J.r.wrist), len(J.l.elbow, J.l.wrist)) * STRETCH[1], THIGH = mean(len(J.r.hip, J.r.knee), len(J.l.hip, J.l.knee)), SHIN = mean(len(J.r.knee, J.r.ankle), len(J.l.knee, J.l.ankle)), ANKLE = mean(J.r.ankle[1], J.l.ankle[1]);
+const bind = {}, pose = (n, p, q) => bind[n] = new T.Matrix4().compose(p, q, new T.Vector3(1, 1, 1)), turn = a => new T.Quaternion().setFromAxisAngle(up, a);
+pose('hips', V(J.hips), turn(yaw.hips)); pose('chest', V(J.chest), turn(yaw.chest)); pose('head', V(J.neck), turn(yaw.head));
+const lay = (n, a, b, front) => { const y = a.clone().sub(b).normalize(), z = front.clone().addScaledVector(y, -front.dot(y)).normalize(); pose(n, a, new T.Quaternion().setFromRotationMatrix(M([y.clone().cross(z), y, z]))); }, wrist = {};
+for (const s of ['r', 'l']) { const j = J[s], S = V(j.shoulder), E = V(j.elbow), W = V(j.wrist), to = W.clone().sub(S).normalize(), e = E.clone().sub(S), side = e.addScaledVector(to, -e.dot(to)).normalize(); lay(s + '.up', S, E, side); lay(s + '.fore', E, W, side);
+  const y = V(j.palm).normalize(), z = V(j.point); z.addScaledVector(y, -z.dot(y)).normalize(); const q = new T.Quaternion().setFromRotationMatrix(M([y.clone().cross(z), y, z])), F = V(j.fist); pose(s + '.hand', F, q); wrist[s] = W.clone().sub(F).applyQuaternion(q.clone().invert());
+  const toe = V(j.toe).sub(V(j.ankle)).setY(0).normalize(), knee = toe.clone().lerp(new T.Vector3(Math.sin(yaw.hips), 0, Math.cos(yaw.hips)), .5); lay(s + '.thigh', V(j.hip), V(j.knee), knee); lay(s + '.shin', V(j.knee), V(j.ankle), knee); pose(s + '.foot', V(j.ankle), turn(Math.atan2(toe.x, toe.z))); }
+const nk = flat(J.neck, J.chest, yaw.chest), chestUp = flat(J.chest, J.hips, yaw.hips);
+// what the movement code needs to know about this body
+export const FIT = { head: 1, leg: THIGH + SHIN, hip: [mean(-hp[0].x, hp[1].x), mean(hp[0].y, hp[1].y)], chest: chestUp.y, neck: [0, nk.y, .005], shoulder: [mean(-sh[0].x, sh[1].x), mean(sh[0].y, sh[1].y), mean(sh[0].z, sh[1].z)], wrist, front: .150, back: -.40, scarf: [.40, -.10], mouth: [.075, .165], ...J.fit };
+const inv = [...meta.bones.map(n => bind[n].clone().invert()), new T.Matrix4()], levels = meta.levels.map(l => { const g = new T.BufferGeometry(), n = l.verts, add = (k, A, size, norm) => { const a = new A(bin, l[k], n * size); g.setAttribute(k, new T.BufferAttribute(a, size, norm)); };
+  const p = new Uint16Array(bin, l.position, n * 3), f = new Float32Array(n * 3); for (let i = 0; i < f.length; i++) f[i] = p[i] / 32767 - (i % 3 === 1 ? 0 : 1); g.setAttribute('position', new T.BufferAttribute(f, 3)); const nn = new Int8Array(bin, l.normal, n * 3), n4 = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) n4[i * 4 + k] = nn[i * 3 + k]; g.setAttribute('normal', new T.BufferAttribute(n4, 4, true));
+  add('uv', Uint16Array, 2, true); add('skinIndex', Uint8Array, 4, false); add('skinWeight', Uint8Array, 4, true); g.setAttribute('gloss', new T.BufferAttribute(new Float32Array(n).fill(.10), 1)); g.setIndex(new T.BufferAttribute(new (l.wide ? Uint32Array : Uint16Array)(bin, l.index, l.tris * 3), 1)); return g; });
+const pair = a => new T.Vector2(...a), dyed = (look, state) => { const c = { ...LOOK, ...look }, b = meta.base, e = J.eyes; return sculpted({ map, dye: { mask, base: new T.Vector4(b.coat, b.scarf, b.trousers, b.hair), colors: [c.coat, c.scarf, c.trousers, c.hair].map(x => new T.Color(x)) }, eyes: e && { at: [pair(e.r), pair(e.l)], size: V(e.size), front: e.front, skin: new T.Color(e.skin), iris: new T.Color(look?.eye ?? c.iris), state } }); };
+export function makeBody(root, look, detail = 0) {
+  const bones = inv.map(() => { const b = new T.Bone(); root.add(b); return b; }), B = Object.fromEntries(meta.bones.map((n, i) => [n, bones[i]])), state = new T.Vector3(), m = new T.SkinnedMesh(levels[0], dyed(look, state)), lids = new T.Object3D(), seed = Math.random() * 9; m.bind(new T.Skeleton(bones, inv), new T.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); let now = 0;
+  // eyelids follow the blink the movement code asks for; the gaze wanders a little
+  m.onBeforeRender = () => { const t = performance.now() / 1000 + seed, k = Math.floor(t / 1.7), n = f => { const x = Math.sin(k * f) * 43758.5; return x - Math.floor(x) - .5; }; state.x += (n(12.9) * .0050 - state.x) * .35; state.y += (n(78.2) * .0022 - state.y) * .35; state.z += ((lids.scale.x > .5 ? 1 : 0) - state.z) * .55; };
+  const spare = () => new T.Object3D(), limb = s => ({ arm: { up: B[s + '.up'], fore: B[s + '.fore'], hand: B[s + '.hand'], curl: spare() }, leg: { thigh: B[s + '.thigh'], shin: B[s + '.shin'], foot: B[s + '.foot'] } }), r = limb('r'), l = limb('l');
+  return { hips: B.hips, chest: B.chest, head: B.head, eyes: spare(), lids, guard: spare(), arms: { r: r.arm, l: l.arm }, legs: { r: r.leg, l: l.leg }, meshes: [m], fit: FIT, face: { size: 1, eye: .13, mouth: FIT.mouth[0] }, detail(i) { i = Math.min(i + detail, levels.length - 1); if (i !== now) m.geometry = levels[now = i]; }, get level() { return now - detail; } };
+}

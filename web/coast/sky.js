@@ -34,7 +34,7 @@ export function makeSky(scene) {
         c = mix(c, k, smoothstep(.0,.008,cover)*(1.-.75*smoothstep(.985,.9955,sd)));
         gl_FragColor = vec4(c, 0.);
       }` });
-  const m = new T.Mesh(new T.SphereGeometry(10, 48, 24), mat); m.frustumCulled = false; m.renderOrder = -10; scene.add(m);
+  const m = new T.Mesh(new T.SphereGeometry(10, 48, 24), mat); m.frustumCulled = false; m.renderOrder = 9; scene.add(m);          // last of the solid things: only where nothing hides it
 }
 // the storm: a wall of flat-toned churning cloud standing on the sea, with lightning
 export function makeStorm(scene) {
@@ -98,6 +98,6 @@ export function makeSea(scene, quality) {
       }` });
   const seg = quality === 'low' ? 120 : 220, g = new T.PlaneGeometry(1, 1, seg, seg); g.rotateX(-Math.PI / 2);
   const a = g.attributes.position; for (let i = 0; i < a.count; i++) { const f = v => Math.sign(v) * (Math.pow(Math.abs(v) * 2, 2.6) * 900); a.setX(i, f(a.getX(i))); a.setZ(i, f(a.getZ(i))); }
-  const m = new T.Mesh(g, mat); m.frustumCulled = false; scene.add(m);
+  const m = new T.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 8; scene.add(m);
   return { mesh: m, stones, follow(cam) { m.position.set(Math.round(cam.x / 4) * 4, 0, Math.round(cam.z / 4) * 4); } };
 }

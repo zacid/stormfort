@@ -1,5 +1,5 @@
 // The match itself: who is alive, who hit whom, pickups, storm, winner. Runs on one computer only, the host's, and draws nothing.
-import { height, rng, inland } from './land.js';
+import { height, rng, inland, water } from './land.js';
 import { plan, fighter, FLY, HP } from './rules.js';
 import { GUNS, FLASK, damage as worth } from './guns.js';
 import { makeLoot, RING, REACH } from './loot.js';
@@ -7,7 +7,7 @@ import { makeBot } from './bots.js';
 const NAMES = ['Squall', 'Basalt', 'Kelp', 'Ember', 'Marlin', 'Tansy', 'Slate', 'Rook', 'Wren', 'Pike', 'Juno', 'Cobb', 'Dune', 'Fern', 'Cinder', 'Harpoon', 'Brine', 'Otter'];
 export const BASE = 22, DROPS = 10;                        // pickups: fixed places, then a ring of places for what the fallen leave behind
 const FIRST = [[12.6, 3.2], [2.6, -17.6], [-7.4, -17.5], [10.2, -24.5], [-19, -8], [14, -42]];
-export function pickupSpots(seed, solids) { const R = rng(seed ^ 0x5bd1), out = [...FIRST]; for (let i = 0; i < 4000 && out.length < BASE; i++) { const x = -92 + R() * 106, z = -92 + R() * 184; if (inland(x, z) < 4 || Math.abs(height(x + 1, z) - height(x - 1, z)) + Math.abs(height(x, z + 1) - height(x, z - 1)) > 1.2 || out.some(o => Math.hypot(o[0] - x, o[1] - z) < 19) || solids.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 1.2)) continue; out.push([x, z]); } return out.map(([x, z]) => ({ x, z, y: height(x, z), on: true })).concat(Array.from({ length: BASE + DROPS - out.length }, () => ({ x: 0, y: -50, z: 0, on: false }))); }
+export function pickupSpots(seed, solids) { const R = rng(seed ^ 0x5bd1), out = [...FIRST]; for (let i = 0; i < 4000 && out.length < BASE; i++) { const x = -92 + R() * 106, z = -92 + R() * 184; if (inland(x, z) < 4 || water(x, z) > -9 || Math.abs(height(x + 1, z) - height(x - 1, z)) + Math.abs(height(x, z + 1) - height(x, z - 1)) > 1.2 || out.some(o => Math.hypot(o[0] - x, o[1] - z) < 19) || solids.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 1.2)) continue; out.push([x, z]); } return out.map(([x, z]) => ({ x, z, y: height(x, z), on: true })).concat(Array.from({ length: BASE + DROPS - out.length }, () => ({ x: 0, y: -50, z: 0, on: false }))); }
 export function roster({ seed, bots, mode, humans }) {     // the same list on both computers: people first, then bots
   const R = rng(seed ^ 0x77), names = [...NAMES].sort(() => R() - .5), duo = mode === 'together' && humans.length > 1; const list = humans.map((h, i) => ({ id: i, name: h.name || 'Ranger', look: h.look, team: duo ? 0 : i, human: true }));
   for (let i = 0; i < bots; i++) list.push({ id: humans.length + i, name: names[i % names.length], look: 'bot' + Math.floor(R() * 8), team: duo ? 1 + (i >> 1) : humans.length + i, human: false }); return list.map(e => ({ ...e, f: fighter({ id: e.id, fly: FLY.ferry, sh: 50 }) }));

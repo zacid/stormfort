@@ -19,9 +19,13 @@ export const bell = v => Math.exp(-v * v);
 const E = .0012;
 export function grad(f, x, y, z, out = [0, 0, 0]) { const a = f(x + E, y, z) - f(x - E, y, z), b = f(x, y + E, z) - f(x, y - E, z), c = f(x, y, z + E) - f(x, y, z - E), l = Math.hypot(a, b, c) || 1; out[0] = a / l; out[1] = b / l; out[2] = c / l; return out; }
 // surface nets: one point in every cell the surface passes through, joined to its neighbours
-export function mesh(f, lo, hi, cell) {
+export function mesh(f, lo, hi, cell, quick = false) {
+  if (quick && cell > .012) { lo = lo.map(v => v - cell); hi = hi.map(v => v + cell); }                 // coarse cells need room at the rim, or thin parts come out open
   const n = lo.map((v, i) => Math.ceil((hi[i] - v) / cell) + 1), [nx, ny, nz] = n, val = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), pos = [], nor = [], idx = [], I = (i, j, k) => i + nx * (j + ny * k), g = [0, 0, 0];
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) val[I(i, j, k)] = f(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  // look coarsely first: blocks far from the surface only need to know which side they are on
+  const B = 4, reach = cell * B * 2.2; for (let k0 = 0; k0 < nz; k0 += B) for (let j0 = 0; j0 < ny; j0 += B) for (let i0 = 0; i0 < nx; i0 += B) {
+    const c = quick && cell < .012 ? f(lo[0] + (i0 + 1.5) * cell, lo[1] + (j0 + 1.5) * cell, lo[2] + (k0 + 1.5) * cell) : 0, far = Math.abs(c) > reach;
+    for (let k = k0; k < Math.min(nz, k0 + B); k++) for (let j = j0; j < Math.min(ny, j0 + B); j++) for (let i = i0; i < Math.min(nx, i0 + B); i++) val[I(i, j, k)] = far ? c : f(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell); }
   const ed = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Array(8);
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let m = 0; for (let c = 0; c < 8; c++) { v[c] = val[I(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))]; if (v[c] < 0) m |= 1 << c; } if (!m || m === 255) continue;
@@ -64,4 +68,21 @@ export function tuft(pts, w, th, out, n = 6, shape = t => Math.pow(1 - t * .96, 
   return (X, Y, Z) => { const far = Math.hypot(X - mid.x, Y - mid.y, Z - mid.z) - rad; if (far > .014) return far; let best = 9;
     for (let i = 0; i < n; i++) { const a = S[i], b = S[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = dx * dx + dy * dy + dz * dz, h = max(0, min(1, ((X - a[0]) * dx + (Y - a[1]) * dy + (Z - a[2]) * dz) / L)), g = j => a[j] + (b[j] - a[j]) * h, px = X - g(0), py = Y - g(1), pz = Z - g(2), W = g(9), H = g(10), u = abs(px * g(3) + py * g(4) + pz * g(5)), v = px * g(6) + py * g(7) + pz * g(8), l = sq(L), e = (px * dx + py * dy + pz * dz) / l;
       const k = Math.pow(Math.pow(u / W, 1.75) + Math.pow(abs(v) / H, 1.75) + Math.pow(abs(e) / H, 1.75), 1 / 1.75), d = (k - 1) * H; if (d < best) best = d; } return best; };
+}
+
+// a line drawn through points [at, value], looked up from a table so it costs nothing
+export function curve(pts, n = 400) {
+  const a = pts[0][0], b = pts.at(-1)[0], m = pts.length, h = [], d = []; for (let i = 0; i < m - 1; i++) { h.push(pts[i + 1][0] - pts[i][0]); d.push((pts[i + 1][1] - pts[i][1]) / h[i]); }
+  const s = pts.map((_, i) => i === 0 ? d[0] : i === m - 1 ? d[m - 2] : (d[i - 1] * h[i] + d[i] * h[i - 1]) / (h[i] + h[i - 1])), T_ = new Float64Array(n + 2);
+  for (let q = 0; q <= n + 1; q++) { const x = min(b, a + (b - a) * q / n); let i = 0; while (i < m - 2 && x > pts[i + 1][0]) i++; const t = (x - pts[i][0]) / h[i], t2 = t * t, t3 = t2 * t; T_[q] = (2 * t3 - 3 * t2 + 1) * pts[i][1] + (t3 - 2 * t2 + t) * h[i] * s[i] + (3 * t2 - 2 * t3) * pts[i + 1][1] + (t3 - t2) * h[i] * s[i + 1]; }
+  return x => { const q = max(0, min(n, (x - a) / (b - a) * n)), i = q | 0; return T_[i] + (T_[i + 1] - T_[i]) * (q - i); };
+}
+// A form given by its outlines: half width, front and back at every height, and how square each slice is.
+export const loft = (w, f, b, e, y0, y1, r = .01) => { const W = curve(w), F = curve(f), B = curve(b), Ex = curve(e); return (x, y, z) => { const v = max(y0, min(y1, y)), a = max(.002, W(v)), c = z > 0 ? max(.002, F(v)) : max(.002, B(v)), n = Ex(v), k = Math.pow(Math.pow(abs(x) / a, n) + Math.pow(abs(z) / c, n), 1 / n), side = (k - 1) * min(a, c), cap_ = max(y0 - y, y - y1); return -smin(-side, -cap_, r); }; };
+// A lock of hair: thick at the root, a soft ridge along its back, ending in a point. Smooth across, crisp at its edges.
+export function lock(pts, w, th, out, n = 12, shape = t => Math.pow(Math.sin(Math.PI * min(1, .16 + t * .84)), .72)) {
+  const c = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))), O = new T.Vector3(...out), pos = [], nor = [], idx = [], A = [-1, -.72, -.38, 0, .38, .72, 1]; let X;
+  for (let i = 0; i <= n; i++) { const t = i / n, p = c.getPoint(t), d = c.getTangent(t), x = d.clone().cross(O).normalize(), y = x.clone().cross(d).normalize(), k = t >= 1 ? .02 : max(.03, shape(t)); for (const u of A) { const hgt = (1 - abs(u) ** 1.35); pos.push(...p.clone().addScaledVector(x, u * w * k).addScaledVector(y, th * k * (hgt - .25))); nor.push(...x.clone().multiplyScalar(u * 1.15).addScaledVector(y, 1.05 - abs(u) * .6).normalize()); } for (const u of [1, 0, -1]) { pos.push(...p.clone().addScaledVector(x, u * w * k * .98).addScaledVector(y, -th * k * (u ? .3 : .5))); nor.push(...x.clone().multiplyScalar(u * .7).addScaledVector(y, -1).normalize()); } }
+  const m = A.length + 3; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const q = (j + 1) % m, a = i * m + j, b = i * m + q, e = a + m, g = b + m; idx.push(a, b, e, b, g, e); }
+  const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); o.setIndex(idx); return o;
 }

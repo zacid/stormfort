@@ -1,7 +1,7 @@
 // The lobby's rules: two spots, a name, a colour and a ready flag each. Runs in the browser of whoever hosts.
 // A client is anything with send(message) and close(reason); messages from it go to receive().
 import { LOOKS } from './ranger.js';
-export const VERSION = 3, SEATS = 2;                       // raise VERSION whenever messages change, so old pages are told to reload
+export const VERSION = 4, SEATS = 2;                       // raise VERSION whenever messages change, so old pages are told to reload
 const COUNT = 3000, looks = Object.keys(LOOKS);
 const cleanName = s => (typeof s === 'string' ? s : '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 export function makeRoom() {
