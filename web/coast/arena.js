@@ -1,5 +1,6 @@
 // A running match on this computer: joins the referee (when we host), the line to the other player, and everything drawn.
 // We always move ourselves at once, without asking anyone. Others are shown from what the line last told us (sync.js).
+import { keyName } from './settings.js';
 import * as T from 'three';
 import { height, clamp, lerp, inland } from './land.js';
 import { FLY, HP } from './rules.js';
@@ -94,7 +95,7 @@ export function makeArena({ scene, cam, solids, nav, fx, pickups, chests, levels
       cam.updateMatrixWorld(); eyes.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const v of A.views) if (v) show(v, dt);
       const Z = A.plan.zone(t); A.zone = Z; curtain.set(t > A.plan.end - 4 ? Z : null); pickups.show(A.pickups, P.alive ? P.pos : cam.position); chests.update(dt, A.loot, P.alive ? P.pos : cam.position); const outside = P.alive && !P.fly && Math.hypot(P.pos.x - Z.x, P.pos.z - Z.z) > Z.r; document.body.classList.toggle('outside', outside); document.body.classList.toggle('out', !P.alive); document.body.classList.toggle('riding', P.fly > 0 && P.alive);
       const mate = A.views.find(v => v && v.e.team === A.list[A.me].team), tag = $('#mate'); if (mate && !A.gone.has(mate.e.id) && P.alive) { a1.copy(mate.s.pos); a1.y += 2.15; const d = Math.round(a1.distanceTo(cam.position)); a1.project(cam); const on = a1.z < 1 && Math.abs(a1.x) < 1 && Math.abs(a1.y) < 1; tag.hidden = !on; if (on) { tag.style.transform = `translate(${((a1.x * .5 + .5) * innerWidth).toFixed(1)}px,${((-a1.y * .5 + .5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`; const s = d > 12 ? `${mate.e.name}  ${d} m` : mate.e.name; if (tag.textContent !== s) tag.textContent = s; } } else tag.hidden = true;
-      const hint = !A.go && A.host || A.t < 0 ? 'Waiting for your friend' : P.fly === FLY.ferry ? t < A.plan.doors ? 'Hold on' : 'Space to jump' : P.fly === FLY.dive ? 'Space opens your kite' : A.quiet > 1500 && !A.solo ? 'The connection is quiet' : !P.alive ? '' : outside ? 'You are in the storm' : ''; if ($('#hint').textContent !== hint) $('#hint').textContent = hint;
+      const hint = !A.go && A.host || A.t < 0 ? 'Waiting for your friend' : P.fly === FLY.ferry ? t < A.plan.doors ? 'Hold on' : keyName('Space') + ' to jump' : P.fly === FLY.dive ? keyName('Space') + ' opens your kite' : A.quiet > 1500 && !A.solo ? 'The connection is quiet' : !P.alive ? '' : outside ? 'You are in the storm' : ''; if ($('#hint').textContent !== hint) $('#hint').textContent = hint;
       wind(P.fly === FLY.dive ? .9 : P.fly === FLY.glide ? .4 : P.fly === FLY.ferry ? .18 : 0, P.fly === FLY.ferry ? 1 : clamp(1 - V(F.x, F.y, F.z).distanceTo(P.pos) / 90) * (F.gone ? 0 : 1));
     },
     // before we move: leaving the ferry

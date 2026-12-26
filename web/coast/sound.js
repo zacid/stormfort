@@ -1,7 +1,8 @@
 // All sound is synthesised here; nothing is loaded.
-let ac, out, noiseBuf;
+let ac, out, noiseBuf, main, loud = 1;
+export const volume = v => { loud = v; main?.gain.setTargetAtTime(.55 * v, ac.currentTime, .02); };
 export function wake() {
-  if (ac) { ac.resume(); return; } ac = new AudioContext(); out = ac.createDynamicsCompressor(); const g = ac.createGain(); g.gain.value = .55; out.connect(g).connect(ac.destination);
+  if (ac) { ac.resume(); return; } ac = new AudioContext(); out = ac.createDynamicsCompressor(); main = ac.createGain(); main.gain.value = .55 * loud; out.connect(main).connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   for (const [f, v, r] of [[420, .10, .11], [900, .045, .17], [180, .09, .05]]) { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; const a = ac.createGain(); a.gain.value = v; const o = ac.createOscillator(), og = ac.createGain(); o.frequency.value = r; og.gain.value = v * .75; o.connect(og).connect(a.gain); s.connect(b).connect(a).connect(out); s.start(0, Math.random()); o.start(); }
 }
