@@ -2,9 +2,9 @@ import * as T from 'three';
 import { Kit } from './kit.js';
 import { toon } from './toon.js';
 import { batch, M4 } from './batch.js';
-import { mountain, makeWild } from './wild.js';
+import { mountain, makeWild, puffs } from './wild.js';
 import { makeHomes } from './homes.js';
-import { near as posts } from './rules.js';
+import { near as posts, vents } from './rules.js';
 import { SIZE, height, path, steep, inland, edge1, edge2, edge3, noise, rng, clamp, lerp, water, cliffs, clearing, woods, riverZ, LEVEL, LAKE, WIDE } from './land.js';
 export const solids = [];                                  // round things you cannot walk through (see near() in rules.js)
 const TILE = 26, wetland = (x, z, y) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1.8 && y < LAKE.y + .16 || x > LAKE.x && x < 20 && Math.abs(z - riverZ(x)) < WIDE * 1.7 && y < LEVEL(x) + .12;
@@ -36,17 +36,17 @@ function basalt(scene) {
   const R = rng(11), body = [], cap = [], bc = [], cc = [], tone = ['#7b4a5c', '#8c5560', '#6a4058', '#9a6263', '#5c3a55'].map(h => new T.Color(h)), moss = ['#a9b52e', '#93a62d', '#c4bd3a'].map(h => new T.Color(h)), bare = ['#b67a70', '#a56b6a'].map(h => new T.Color(h));
   const put = (x, z, top, r, green, bottom) => {
     const h = top - bottom, ry = R() * .12; body.push(M4(x, bottom + h / 2, z, ry, [r, h, r], (R() - .5) * .03, (R() - .5) * .03)); bc.push(tone[Math.floor(R() * tone.length)]);
-    cap.push(M4(x, top + .03, z, ry, [r * 1.05, green ? .22 : .1, r * 1.05])); cc.push(green ? moss[Math.floor(R() * 3)] : bare[Math.floor(R() * 2)]);
+    cap.push(M4(x, top + .03 + Math.abs(x * 7.13 + z * 3.77) % 1 * .016, z, ry, [r * 1.05, green ? .22 : .1, r * 1.05])); cc.push(green ? moss[Math.floor(R() * 3)] : bare[Math.floor(R() * 2)]);
   };
   const r = .62, dx = r * 1.74, dz = r * 1.5;
   for (let j = -80; j < 80; j++) for (let i = -90; i < 26; i++) {
     const z = j * dz, x = (i + (j & 1) * .5) * dx, d = inland(x, z); if (d < 6) continue;
     const near = cliffs(x, z), k = near.findIndex(v => v > -1.35 && v < .75); if (k < 0) continue;
     const front = height(x + 1.1, z), back = height(x - 1.5, z); if (back - front < 1.7) continue;
-    if (path(x, z) > .2 || clearing(x, z, 1.2)) continue; const wetWall = inRiver(x, z, .5);
+    if (path(x, z) > .2 || clearing(x, z, 1.2)) continue; const wetWall = inRiver(x, z, .5), wall = top => { if (top > height(x, z) + .3 || top > front + .5) solids.push({ x, z, r: r * .92, top }); };
     const t = near[k] > -.45 ? 1 - R() * .06 : near[k] > -.95 ? .55 + R() * .4 : .15 + R() * .45;
-    if (wetWall && near[k] < -.35) continue; if (wetWall) { put(x, z, Math.min(back, lerp(front, back, t)) - .5, r, false, front - .8); continue; }
-    put(x, z, lerp(front, back, t) + (t > .9 ? .08 + R() * .28 : 0), r, t > .85, front - .8);
+    if (wetWall && near[k] < -.35) continue; if (wetWall) { const up = Math.min(back, lerp(front, back, t)) - .5; put(x, z, up, r, false, front - .8); wall(up); continue; }
+    const up = lerp(front, back, t) + (t > .9 ? .08 + R() * .28 : 0); put(x, z, up, r, t > .85, front - .8); wall(up);
   }
   // outcrops: small heaps of columns all over the island, to fight and hide behind
   for (const [x0, z0, n] of outcrops()) for (let i = 0; i < n; i++) { const a = i * 2.4 + z0, q = .72, ring = i ? 1.32 * q * (1 + (i > 6 ? 1 : 0)) : 0, x = x0 + Math.cos(Math.round(a / 1.0472) * 1.0472) * ring + (R() - .5) * .3, z = z0 + Math.sin(Math.round(a / 1.0472) * 1.0472) * ring + (R() - .5) * .3, h = height(x, z), up = i ? .75 + R() * 1.5 : 1.7 + R() * 1.1; if (path(x, z) > .15) continue; put(x, z, h + up, q, up > 1.5, h - 1.2); solids.push({ x, z, r: q * .92, top: h + up }); }
@@ -56,7 +56,7 @@ function basalt(scene) {
     const q = Math.max(.75, rad / 7), qx = q * 1.74, qz = q * 1.5, n = Math.ceil(rad / qz) + 1;
     for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
       const x = (i + (j & 1) * .5) * qx, z = j * qz, d = Math.hypot(x, z * 1.15) / rad; if (d > 1 + R() * .12) continue;
-      const lvl = Math.pow(1 - d * .82, .55), top = H * (d < .35 ? .92 + R() * .08 : lvl * (.62 + R() * .5)); put(sx + x, sz + z, Math.max(.5, top), q, d < .62, -5);
+      const lvl = Math.pow(1 - d * .82, .55), top = H * (d < .35 ? .92 + R() * .08 : lvl * (.62 + R() * .5)); put(sx + x, sz + z, Math.max(.5, top), q, d < .62, -5); if (Math.abs(sx + x) < 106 && Math.abs(sz + z) < 106) solids.push({ x: sx + x, z: sz + z, r: q * .92, top: Math.max(.5, top) });
     }
   }
   const hex = new T.CylinderGeometry(1, 1.04, 1, 6, 1).toNonIndexed(); hex.computeVertexNormals();
@@ -89,28 +89,35 @@ function palms(scene, stacks) {
   return lists.flatMap((l, i) => batch(scene, palmGeometry(31 + i * 7), mat, l));
 }
 function meadow(scene, quality) {
-  const R = rng(77), pos = [], sw = [], col = [], N = 6;    // one tuft: six bent blades
+  const R = rng(77), pos = [], sw = [], col = [], up = [], ix = [], N = 6;    // one tuft: six bent blades
   for (let b = 0; b < N; b++) { const a = b / N * 6.28 + R(), h = .34 + R() * .34, w = .045 + R() * .03, l = .1 + R() * .16, bx = Math.cos(a) * .1, bz = Math.sin(a) * .1, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
     const v = [[bx - px, 0, bz - pz], [bx + px, 0, bz + pz], [bx + Math.cos(a) * l * .4 + px * .7, h * .6, bz + Math.sin(a) * l * .4 + pz * .7], [bx + Math.cos(a) * l * .4 - px * .7, h * .6, bz + Math.sin(a) * l * .4 - pz * .7], [bx + Math.cos(a) * l, h, bz + Math.sin(a) * l]];
-    for (const i of [0, 1, 2, 0, 2, 3, 3, 2, 4]) { pos.push(...v[i]); const t = v[i][1] / h; sw.push(t * t * .22); const s = .72 + t * .5; col.push(s, s, s * .9); } }
+    ix.push(...[0, 1, 2, 0, 2, 3, 3, 2, 4].map(i => b * 5 + i)); for (let i = 0; i < 5; i++) { pos.push(...v[i]); up.push(0, 1, 0); const t = v[i][1] / h; sw.push(t * t * .22); const s = .72 + t * .5; col.push(s, s, s * .9); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('sway', new T.Float32BufferAttribute(sw, 1)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(up, 3)); g.setIndex(ix);
   const list = [], cs = [], tones = ['#b3bd35', '#93a82e', '#cfc53f', '#7f9b30', '#dfae3e'].map(h => new T.Color(h)), low = quality === 'low', want = low ? 13000 : 50000;
   for (let i = 0; i < want * 4 && list.length < want; i++) {
     const near = i % 3 === 0, x = near ? -12 + (R() - .5) * 52 : -41 + (R() - .5) * 118, z = near ? -14 + (R() - .5) * 60 : (R() - .5) * 206, d = inland(x, z) + (noise(x * .35, z * .35) - .5) * 5;
-    if (d < 8.4 || path(x, z) > .25 || steep(x, z) > .7 || noise(x * .16, z * .16 + 30) < .34 + R() * .16 || water(x, z) > -9 || clearing(x, z, -.3) || woods(x, z) > .35 && R() < .7) continue;
+    if (d < 8.4 || path(x, z) > .25 || steep(x, z) > .7 || noise(x * .16, z * .16 + 30) < .34 + R() * .16 || water(x, z) > -9 || clearing(x, z, -.3) || vents.some(v => Math.abs(v.x - x) < 2.3 && Math.abs(v.z - z) < 2.3) || woods(x, z) > .35 && R() < .7) continue;
     list.push(M4(x, height(x, z) - .03, z, R() * 6.28, .6 + R() * .6)); cs.push(tones[Math.floor(noise(x * .2, z * .2 + 60) * 4.4 + R() * .55)] ?? tones[0]);
   }
   // most tufts are only there near the eye and shrink into the ground further off; every fourth is seen from afar
   for (const [pick, far, tile] of [[i => i % 4 > 0, low ? 24 : 36, 22], [i => i % 4 === 0, low ? 45 : 85, 44]]) batch(scene, g, toon({ vertexColors: true, side: T.DoubleSide, sway: 1, ink: 0, fade: far }), list.filter((_, i) => pick(i)), { cast: false, colors: cs.filter((_, i) => pick(i)), tile, far });
   // low broad-leaved shrubs break up the edges of the paths and cliffs
   const k = new Kit(9, .03); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, q = new T.BufferGeometry(), L = .62 + k.r() * .3, p = [[0, 0, 0], [L * .45, .30, .17], [L, .20 + k.r() * .2, 0], [0, 0, 0], [L, .26, 0], [L * .45, .30, -.17]]; q.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); q.computeVertexNormals(); k.add(q, ['#4c7f3e', '#639440', '#3d6d43'][i % 3], { r: [0, a, .12], rough: 0, sway: x => x * .12 }); }
-  const sh = []; for (let i = 0; i < 3600 && sh.length < 420; i++) { const wide = i % 3 > 0, x = wide ? -41 + (R() - .5) * 116 : -18 + (R() - .5) * 70, z = wide ? (R() - .5) * 200 : -18 + (R() - .5) * 90, d = inland(x, z); if (d < 9 || water(x, z) > -9 || clearing(x, z, .3) || steep(x, z) > .6 || path(x, z) > .1) continue; const pe = path(x + 1.4, z) + path(x - 1.4, z) + path(x, z + 1.4); if (pe < .2 && R() > .3) continue; sh.push(M4(x, height(x, z), z, R() * 6, .7 + R() * .9)); }
+  const sh = []; for (let i = 0; i < 3600 && sh.length < 420; i++) { const wide = i % 3 > 0, x = wide ? -41 + (R() - .5) * 116 : -18 + (R() - .5) * 70, z = wide ? (R() - .5) * 200 : -18 + (R() - .5) * 90, d = inland(x, z); if (d < 9 || water(x, z) > -9 || clearing(x, z, .3) || vents.some(v => Math.abs(v.x - x) < 2.6 && Math.abs(v.z - z) < 2.6) || steep(x, z) > .6 || path(x, z) > .1) continue; const pe = path(x + 1.4, z) + path(x - 1.4, z) + path(x, z + 1.4); if (pe < .2 && R() > .3) continue; sh.push(M4(x, height(x, z), z, R() * 6, .7 + R() * .9)); }
   batch(scene, k.geometry(), toon({ vertexColors: true, side: T.DoubleSide, sway: 1, fade: 95 }), sh, { far: 95, tile: 50 });
   const peb = [], pc = [], stone = ['#a86f66', '#8a5862', '#c58d74'].map(h => new T.Color(h)); for (let i = 0; i < 700 && peb.length < 230; i++) { const x = 8 + (R() - .5) * 60, z = -14 + (R() - .5) * 100, d = inland(x, z); if (d < -1.5 || steep(x, z) > .7 || water(x, z) > -9 || clearing(x, z, .8)) continue; const s = R() < .08 ? .5 + R() * .5 : .07 + R() * .2; if (path(x, z) > .3 && s > .25) continue; peb.push(M4(x, height(x, z) + s * .15, z, R() * 6, [s * 1.3, s * .8, s], R(), R())); pc.push(stone[Math.floor(R() * 3)]); if (s > .5) solids.push({ x, z, r: s, top: height(x, z) + s }); }
   // wet stones along the river
   for (let i = 0; i < 1500 && peb.length < 480; i++) { const x = -76 + R() * 98, z = riverZ(x) + (R() < .5 ? -1 : 1) * (WIDE * .75 + R() * 2.2), s = R() < .14 ? .4 + R() * .35 : .12 + R() * .22; if (steep(x, z) > .9 || path(x, z) > .2 || clearing(x, z, .5)) continue; peb.push(M4(x, height(x, z) + s * .15, z, R() * 6, [s * 1.3, s * .85, s], R(), R())); pc.push(stone[Math.floor(R() * 3)]); if (s > .5) solids.push({ x, z, r: s, top: height(x, z) + s * .8 }); }
   batch(scene, new T.IcosahedronGeometry(1, 0), toon({ color: '#fff' }), peb, { colors: pc, far: 80, tile: 50 });
+}
+// steam vents: a ring of stones with a white plume, on the nearest clear, level spot to each of these places
+function steam(scene, solids, low) {
+  const at = [[-19, -36], [-45, 44], [6, -58], [-86, -22], [-70, 72], [2, 56], [-46, -62]], ok = (x, z) => inland(x, z) > 9 && steep(x, z) < .4 && path(x, z) < .3 && water(x, z) < -9 && !clearing(x, z, 2.5) && !solids.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 2.2);
+  for (const [x, z] of at) { search: for (let r = 0; r < 14; r++) for (let i = 0; i < 8; i++) { const X = x + Math.cos(i * .785) * r, Z = z + Math.sin(i * .785) * r; if (ok(X, Z)) { vents.push({ x: X, y: height(X, Z), z: Z }); break search; } } }
+  const k = new Kit(77, .06); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; k.cyl(.20, .30, .34 + k.r() * .16, 6, i % 2 ? '#8a5862' : '#a86f66', { p: [Math.cos(a) * 1.12, .10, Math.sin(a) * 1.12] }); } k.cyl(1.0, 1.05, .10, 9, '#bff0e6', { p: [0, .05, 0], rough: .02 });
+  batch(scene, k.geometry(), toon({ vertexColors: true, side: T.DoubleSide }), vents.map(v => M4(v.x, v.y, v.z)), { tile: 60, kind: 'rock' }); puffs(scene, vents.map(v => [v.x, v.y + .1, v.z, .42, .42, 6.5, .30, .62]), '#e9fbf6', low ? 14 : 34);
 }
 export const HUT = { x: -4.2, z: -13.5, ry: .42 };
 function lookout(scene) {
@@ -180,6 +187,6 @@ function gulls(scene) {
   return t => { for (const b of list) { const u = b.userData, a = u.p + t * u.s; b.position.set(38 + Math.cos(a) * u.r, u.h + Math.sin(t * .6 + u.p) * 1.5, -45 + Math.sin(a) * u.r); b.rotation.y = -a; const f = Math.sin(t * 5 + u.p * 3) * (Math.sin(t * .7 + u.p) > -.2 ? .5 : .08), q = b.geometry.attributes.position; q.setY(2, f); q.setY(5, f); q.needsUpdate = true; } };
 }
 export function build(scene, quality) {
-  const low = quality === 'low'; ground(scene, quality); const hut = lookout(scene), homes = makeHomes(scene, solids, low, HUT), rock = basalt(scene), trees = palms(scene, rock.stacks), props = supplies(scene), tg = targets(scene), wild = makeWild(scene, solids, low); meadow(scene, quality); const birds = gulls(scene);
-  return { stacks: rock.stacks, targets: tg, wild, hittable: [hut, ...props, ...rock.meshes, ...trees, ...homes.hits, ...wild.hits], update(t, eye) { birds(t); homes.update(); wild.update(eye); } };
+  const low = quality === 'low'; ground(scene, quality); const hut = lookout(scene), homes = makeHomes(scene, solids, low, HUT), rock = basalt(scene), trees = palms(scene, rock.stacks), props = supplies(scene), tg = targets(scene), wild = makeWild(scene, solids, low); steam(scene, solids, low); meadow(scene, quality); const birds = gulls(scene);
+  return { fires: homes.fires, stacks: rock.stacks, targets: tg, wild, hittable: [hut, ...props, ...rock.meshes, ...trees, ...homes.hits, ...wild.hits], update(t, eye) { birds(t); homes.update(); wild.update(eye); } };
 }

@@ -81,16 +81,16 @@ export function makeSea(scene, quality) {
         float fres = pow(1.-max(V.y,0.),3.); vec3 R = reflect(-V, normalize(vec3((wob-.5)*.35,1.,(patch_-.5)*.35))); vec3 sk = skyBase(R);
         c = mix(c, sk*vec3(.62,.50,.72), fres*.55*smoothstep(.50,.515,patch_)); c = mix(c, sk*vec3(.9,.7,.8), fres*.42*smoothstep(.60,.612,patch_));
         // sun road: stepped flakes that thin out away from the line to the sun
-        vec2 td = normalize(w.xz-cameraPosition.xz), ts = normalize(sun.xz); float along = dot(td,ts); vec2 rp = w.xz*mix(vec2(1.5,.8), vec2(.55,.24), smoothstep(10.,70.,dist));
-        float flake = n2(rp*1.6+vec2(uTime*.5,uTime*.3))*n2(rp*.7-vec2(uTime*.2,0.))*2.; float road = smoothstep(.955,.9995,along)*smoothstep(8.,45.,dist)*smoothstep(1.,3.,depth);
+        vec2 td = normalize(w.xz-cameraPosition.xz), ts = normalize(sun.xz); float along = dot(td,ts); vec2 rp = w.xz*mix(vec2(1.5,.8), vec2(.55,.24), smoothstep(10.,70.,dist)*(1.-.55*smoothstep(.10,.42,V.y)));
+        float flake = n2(rp*1.6+vec2(uTime*.5,uTime*.3))*n2(rp*.7-vec2(uTime*.2,0.))*2.; float road = smoothstep(.955,.9995,along)*smoothstep(8.,45.,dist)*smoothstep(1.,3.,depth); float steep = smoothstep(.10,.42,V.y); road *= 1. - steep*.62;      // seen from the air the glitter is finer and rarer
         c = mix(c, vec3(1.,.55,.18), .85*smoothstep(.0,.04, flake - mix(1.5,.42,road))); c = mix(c, vec3(1.25,.95,.55), smoothstep(.0,.04, flake - mix(1.9,.72,road)));
         // drifting foam lace, near only
-        vec2 ce = cell(w.xz*.36+vec2(wob*2.,-wob)); float lace = 1.-smoothstep(.03,.05, ce.y-ce.x); float m = smoothstep(.52,.60, fbm(w.xz*.05+uTime*.015+9.));
-        c = mix(c, vec3(.45,.86,.80), lace*m*.75*(1.-smoothstep(25.,75.,dist))*smoothstep(.6,2.,depth));
+        if (dist < 75. && depth > .6) { float m = smoothstep(.52,.60, fbm(w.xz*.05+uTime*.015+9.)); if (m > 0.) { vec2 ce = cell(w.xz*.36+vec2(wob*2.,-wob)); float lace = 1.-smoothstep(.03,.05, ce.y-ce.x);
+        c = mix(c, vec3(.45,.86,.80), lace*m*.75*(1.-smoothstep(25.,75.,dist))*smoothstep(.6,2.,depth)); } }
         // shore: three bands of foam rolling in, and a solid lip
-        float ph = depth*1.55 + uTime*.55 + wob*2.2; float band = smoothstep(.70,.74,fract(ph)) * (1.-smoothstep(1.3,1.9,depth)); band *= step(.33, n2(w.xz*.9+uTime*.2)+.25*(1.-depth));
+        float ph = depth*1.55 + uTime*.55 + wob*2.2; float band = depth > 1.9 ? 0. : smoothstep(.70,.74,fract(ph)) * (1.-smoothstep(1.3,1.9,depth)); band *= step(.33, n2(w.xz*.9+uTime*.2)+.25*(1.-depth));
         float lip = 1.-smoothstep(.16,.20, depth + (n2(w.xz*1.3+uTime*.3)-.5)*.22 - sin(uTime*.8+w.z*.2)*.06);
-        for(int i=0;i<12;i++){ float q=length(w.xz-stones[i].xy)-stones[i].z; float r=q+(n2(w.xz*1.1+uTime*.4)-.5)*1.1; lip=max(lip, 1.-smoothstep(.45,.55,r)); band=max(band, step(abs(r-1.5-.3*sin(uTime*.9+float(i))),.13)); }
+        for(int i=0;i<12;i++){ float q=length(w.xz-stones[i].xy)-stones[i].z; if (q > 3.5) continue; float r=q+(n2(w.xz*1.1+uTime*.4)-.5)*1.1; lip=max(lip, 1.-smoothstep(.45,.55,r)); band=max(band, step(abs(r-1.5-.3*sin(uTime*.9+float(i))),.13)); }
         c = mix(c, vec3(.80,.96,.92), max(band*.85, lip));
         c = mix(c, vec3(1.,.62,.45)*c + vec3(.05,.02,.02), .25);
         vec3 fogc = skyBase(vec3(td.x,.0,td.y)); c = mix(c, fogc*vec3(.82,.70,.85), smoothstep(120.,900.,dist)*.85);

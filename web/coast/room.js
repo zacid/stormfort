@@ -1,14 +1,14 @@
 // The lobby's rules: two spots, a name, a colour and a ready flag each. Runs in the browser of whoever hosts.
 // A client is anything with send(message) and close(reason); messages from it go to receive().
 import { LOOKS } from './ranger.js';
-export const VERSION = 4, SEATS = 2;                       // raise VERSION whenever messages change, so old pages are told to reload
+export const VERSION = 5, SEATS = 2;                       // raise VERSION whenever messages change, so old pages are told to reload
 const COUNT = 3000, looks = Object.keys(LOOKS);
 const cleanName = s => (typeof s === 'string' ? s : '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 export function makeRoom() {
-  const seats = [], rules = { bots: 10, mode: 'together' }; let nextN = 1, timer = null, match = null;
+  const seats = [], rules = { bots: 20, mode: 'together', skill: 'normal' }; let nextN = 1, timer = null, match = null;
   const freeLook = (want, me) => { const used = seats.filter(s => s !== me).map(s => s.look); return looks.includes(want) && !used.includes(want) ? want : looks.find(l => !used.includes(l)); };
   const tell = () => { for (const s of [...seats]) s.client.send({ t: 'lobby', you: s.n, count: !!timer, rules, players: seats.map(({ n, name, look, ready, away }) => ({ n, name, look, ready, away })) }); };
-  const deal = (who, solo) => ({ t: 'go', solo, seed: Math.floor(Math.random() * 2 ** 31), bots: Math.max(rules.bots, solo ? 1 : 0), mode: rules.mode, humans: who.map(({ name, look }) => ({ name, look })) });
+  const deal = (who, solo) => ({ t: 'go', solo, seed: Math.floor(Math.random() * 2 ** 31), bots: Math.max(rules.bots, solo ? 1 : 0), mode: rules.mode, skill: rules.skill, humans: who.map(({ name, look }) => ({ name, look })) });
   function check() {                                       // both here and ready: count down, then hand out the same match to each
     const go = seats.length === SEATS && seats.every(s => s.ready);
     if (go && !timer) timer = setTimeout(() => { timer = null; const setup = deal(seats, false); match = { ids: seats.map(s => s.id), setup }; seats.forEach((s, me) => { s.ready = false; s.away = 'match'; s.client.send({ ...setup, me }); }); tell(); }, COUNT);
@@ -26,7 +26,7 @@ export function makeRoom() {
     if (!me) return;
     if (m.t === 'name') me.name = cleanName(m.name); else if (m.t === 'look') me.look = freeLook(m.look, me) === m.look ? m.look : me.look;
     else if (m.t === 'ready') { me.ready = !!m.on; me.away = null; } else if (m.t === 'practice') { me.ready = false; me.away = 'practice'; } else if (m.t === 'solo') { me.ready = false; me.away = 'solo'; client.send({ ...deal([me], true), me: 0 }); }
-    else if (m.t === 'rules' && client === seats[0].client && client.host) { if ([0, 5, 10, 18].includes(m.bots)) rules.bots = m.bots; if (['together', 'against'].includes(m.mode)) rules.mode = m.mode; }
+    else if (m.t === 'rules' && client === seats[0].client && client.host) { if ([0, 10, 20, 30, 40].includes(m.bots)) rules.bots = m.bots; if (['together', 'against'].includes(m.mode)) rules.mode = m.mode; if (['easy', 'normal', 'hard'].includes(m.skill)) rules.skill = m.skill; }
     else if (m.t === 'back') { me.away = null; if (match && client.host) { match = null; for (const s of seats) if (s !== me && s.away === 'match') s.client.send({ t: 'stop' }); } } else return;
     check();
   }

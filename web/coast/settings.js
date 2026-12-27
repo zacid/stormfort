@@ -1,7 +1,7 @@
 // The player's own settings: kept in this browser, changed on one panel that opens from the lobby and from the pause menu.
 const $ = s => document.querySelector(s), KEY = 'sf-settings';
 // Every action is known by its first key. The rest of the game asks for that name, whichever key the player has chosen for it.
-export const ACTIONS = [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['ShiftLeft', 'Sprint'], ['Space', 'Jump, open kite'], ['KeyC', 'Crouch'], ['KeyR', 'Reload'], ['KeyE', 'Open chest, take gun'], ['Digit1', 'First gun'], ['Digit2', 'Second gun'], ['Digit3', 'Third gun'], ['Digit4', 'Stormglass'], ['KeyQ', 'Quick drink']];
+export const ACTIONS = [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['ShiftLeft', 'Sprint'], ['Space', 'Jump, open kite'], ['KeyC', 'Crouch'], ['KeyR', 'Reload'], ['KeyE', 'Open chest, take gun'], ['Digit1', 'First gun'], ['Digit2', 'Second gun'], ['Digit3', 'Third gun'], ['Digit4', 'Stormglass'], ['KeyQ', 'Quick drink'], ['KeyM', 'Map'], ['Mouse1', 'Point out']];
 const FIRST = { sens: 1, aim: 1, scope: 1, flipY: false, flipX: false, accel: true, aimOnce: false, crouchOnce: false, sprintOnce: false, view: 62, sound: 100, fps: true };
 // name, words, then either [least, most, step, how to write it] or the two choices [value, words]
 const ROWS = [['Mouse'], ['sens', 'Sensitivity', [.1, 3, .05, v => v.toFixed(2)]], ['aim', 'While aiming', [.1, 3, .05, v => v.toFixed(2)]], ['scope', 'Through the scope', [.1, 3, .05, v => v.toFixed(2)]], ['flipY', 'Invert up and down', [false, 'Off'], [true, 'On']], ['flipX', 'Invert left and right', [false, 'Off'], [true, 'On']], ['accel', 'Mouse acceleration', [false, 'Off'], [true, 'On']],
